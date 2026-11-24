@@ -598,3 +598,44 @@ pedir la autorización, descargar el CSV y el PDF, programar el retiro y actuali
 
 Pruebas: `back/tests/test_shipments_api.py` (FedEx con un doble, archivos en una carpeta temporal)
 y `front/tests/envio-lote.test.mjs`.
+
+## Registro de auditoría
+
+Decisión [021](decisiones/021-registro-auditoria.md). Todo alta, modificación o baja en turnos,
+avisos de extracción, muestras, órdenes del día, paradas, retiros, lotes e ítems de lote queda en
+`audit_log` sola (listeners de SQLAlchemy), con los campos que cambiaron (anterior y nuevo), quién,
+cuándo y, en el remuestreo, por qué. Sin usuario (bot, simulador, scripts): "Sistema". Nunca se
+guardan columnas de contraseñas, tokens, secretos ni claves.
+
+| Método y ruta | Rol | Qué hace |
+| --- | --- | --- |
+| GET /api/audit/{entity}/{entity_id} | cualquiera con sesión; ver tabla | Historial de un dato, en orden cronológico y en hora de Argentina. Para el personal incluye las hijas directas (ítems de un lote, paradas de una orden) |
+
+`entity` es el nombre de la tabla: `appointments`, `extraction_notices`, `samples`, `daily_routes`,
+`route_stops`, `route_pickups`, `sample_sets`, `sample_set_items`.
+
+Visibilidad (PROPUESTA, a confirmar con el profesor; `AUDIT_VISIBILITY` en `back/app/domain/entities/audit.py`):
+
+| Rol | Qué ve | Respuesta |
+| --- | --- | --- |
+| `patient` | Solo `appointments` y `samples` de sus estudios; solo cambios de estado. La muestra, por etapa del seguimiento | `[{at, entity, action, from_status, to_status}]` |
+| `lab_administrator` (y transportista, provisorio) | Todo lo de logística | `[{id, at, entity, entity_id, action, changes, actor_name, reason}]` |
+| `super_admin` | Todo lo auditado | Igual que el administrativo |
+
+Errores: 401 sin sesión; 403 con un rol sin historial (primero se mira el rol, aunque la tabla no se
+audite) o una tabla que el rol no ve; 404 con una tabla no auditada, un id inexistente o (paciente) un
+turno o muestra de otro paciente; 422 con un id que no es un entero positivo.
+
+`GET /api/studies/{id}/tracking` suma `stage_dates`: etapa → fecha en que la muestra vigente llegó
+por primera vez (desde `sample_events`). Datos recibidos, análisis y resultado no tienen fecha (`studies`
+no se audita).
+
+Pantallas (`front/src/features/logistica/historial/`): `LineaDeTiempo.jsx` (presentacional) y
+`HistorialEntidad.jsx` (pide el historial; con `folded` lo pide recién al abrirlo). Están en Día de
+extracción (historial del turno), detalle del lote, Órdenes del día y la app del transportista (estos
+dos, plegados). Seguimiento usa solo `LineaDeTiempo` con `stage_dates` ("Fechas de tu muestra"), no
+este endpoint. Al personal
+las fechas de los campos se le muestran en hora de Argentina.
+
+Pruebas: `back/tests/test_audit_log.py` (registro), `back/tests/test_audit_api.py` (permisos) y
+`front/tests/historial-*.test.mjs`.
