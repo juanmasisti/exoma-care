@@ -4,6 +4,7 @@ import ClinicalLayout from '../../../components/layout/ClinicalLayout.jsx'
 import { errorMessage } from '../../../services/api.js'
 import { dateLabel } from '../turnos/fecha.js'
 import { ROUTE_STATUS, generateDailyRoutes, listDailyRoutes, today } from './api.js'
+import HistorialEntidad from '../historial/HistorialEntidad.jsx'
 import '../turnos/turnos.css'
 import './transportista.css'
 
@@ -60,6 +61,7 @@ export default function OrdenesDelDia({ session }) {
             <h2>{route.province}</h2>
             <span className="turnos-badge">{ROUTE_STATUS[route.status] ?? route.status}</span>
             <Progress done={route.picked_up} total={route.stops} />
+            <HistorialEntidad folded level={3} entity="daily_routes" id={route.id} title={`Historial de la orden de ${route.province}`} />
           </li>)}</ul>}
   </section></ClinicalLayout>
 }

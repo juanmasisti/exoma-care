@@ -41,7 +41,7 @@ beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   container = document.createElement('div'); document.body.append(container); root = createRoot(container)
   calls = []
-  Object.assign(fake, { shipment: shipment(), loadDown: false, reject: null, afterRefresh: null })
+  Object.assign(fake, { shipment: shipment(), loadDown: false, reject: null, afterRefresh: null, audit: [] })
   api.defaults.adapter = async (config) => {
     calls.push({ url: config.url, method: config.method, data: config.data && JSON.parse(config.data),
       responseType: config.responseType, authorization: config.headers?.Authorization })
@@ -73,6 +73,7 @@ beforeEach(() => {
         closed_at: status === 'assembling' ? null : '2026-11-21T11:00:00-03:00',
         samples: Array.from({ length: 10 }, (_, index) => ({ slot: index + 1, sample_id: 11 + index, study_code: `EST-0000${11 + index}` })) })
     }
+    if (config.url.startsWith('/audit/')) return ok(fake.audit)
     throw failure(config, 404, 'Not Found')
   }
 })
