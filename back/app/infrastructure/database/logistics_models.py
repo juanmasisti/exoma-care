@@ -199,3 +199,8 @@ class SampleSetItemModel(Base):
     sample_set_id: Mapped[int] = mapped_column(ForeignKey("sample_sets.id"))
     sample_id: Mapped[int] = mapped_column(ForeignKey("samples.id"), unique=True)
     slot: Mapped[int] = mapped_column(Integer)
+
+
+# Al final y no arriba: audit_models usa UTCDateTime de este módulo. Importarlo acá registra los listeners de
+# auditoría para todo lo que use estos modelos (API, scripts y seeders).
+from app.infrastructure.database import audit_models  # noqa: E402,F401

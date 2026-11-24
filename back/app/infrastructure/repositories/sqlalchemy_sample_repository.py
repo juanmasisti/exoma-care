@@ -12,6 +12,7 @@ from app.domain.interfaces.sample_repository import CurrentSampleExists, NoticeA
 from app.infrastructure.database.logistics_models import (
     AppointmentModel, ExtractionNoticeModel, SampleEventModel, SampleModel,
 )
+from app.infrastructure.database.audit_models import REASON_OPTION
 from app.infrastructure.database.models import Paciente
 from app.infrastructure.database.study_models import StudyModel
 
@@ -83,12 +84,13 @@ class SQLAlchemySampleRepository:
                                                                 SampleModel.is_current.is_(True)))
         return {"id": sample.id, "status": sample.status} if sample is not None else None
 
-    def discard(self, sample_id: int, from_status: str) -> bool:
+    def discard(self, sample_id: int, from_status: str, reason: str | None = None) -> bool:
         # Condicional: si otro pedido ya la cambió, no se pisa.
         result = self.session.execute(
             update(SampleModel)
             .where(SampleModel.id == sample_id, SampleModel.status == from_status, SampleModel.is_current.is_(True))
             .values(status=SampleStatus.DISCARDED.value, is_current=False)
+            .execution_options(**{REASON_OPTION: reason})  # motivo del remuestreo en la auditoría
         )
         return result.rowcount == 1
 

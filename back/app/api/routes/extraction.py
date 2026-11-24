@@ -8,11 +8,10 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from app.api.catalog_dependencies import require_roles
 from app.api.dependencies import get_database_session, get_enviar_notificacion_use_case, get_notification_service
+from app.api.logistics_dependencies import patient
 from app.api.routes.extraction_centers import get_clock
 from app.config import get_settings
-from app.domain.entities.roles import UserRole
 from app.domain.entities.user import AuthenticatedUser
 from app.infrastructure.email_resample_notifier import EmailResampleNotifier
 from app.infrastructure.repositories.sqlalchemy_appointment_repository import SQLAlchemyAppointmentRepository
@@ -22,7 +21,6 @@ from app.use_cases.extraction import Conflict, ExtractionService, NotFound
 from app.use_cases.studies import StudyService
 
 router = APIRouter(prefix="/api", tags=["extracción"])
-patient = require_roles(UserRole.PATIENT)
 StudyCode = Annotated[str, Field(min_length=1, max_length=20)]
 # Finito, positivo y con 2 decimales: 1.999 no se redondea a 2.00 y pasa como válida.
 VolumeMl = Annotated[Decimal, Field(gt=0, max_digits=5, decimal_places=2, allow_inf_nan=False)]

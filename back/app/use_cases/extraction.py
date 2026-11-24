@@ -112,7 +112,7 @@ class ExtractionService:
         if not can_change_sample(current, SampleStatus.DISCARDED):
             raise Conflict(f"No se puede remuestrear una muestra en estado {current.value}.")
         try:
-            if not self.samples.discard(sample["id"], current.value):
+            if not self.samples.discard(sample["id"], current.value, motivo):
                 raise Conflict("La muestra cambió mientras se pedía el remuestreo.")
             self.samples.add_event(sample["id"], current.value, SampleStatus.DISCARDED.value, now, actor_id, motivo)
             self.studies.cambiar_estado_estudio(study_id, REQUIRES_RESAMPLE)
