@@ -27,6 +27,8 @@ STUDY_STATUS_FOR_NEW_SAMPLE = {SampleStatus.READY_FOR_PICKUP: READY_FOR_PICKUP,
 SAMPLE_STAGE = {SampleStatus.READY_FOR_PICKUP.value: "ready_for_pickup", SampleStatus.WITH_TRANSPORTER.value: "to_lab",
                 SampleStatus.RECEIVED.value: "central_lab", SampleStatus.IN_SAMPLE_SET.value: "central_lab",
                 SampleStatus.IN_TRANSIT_TO_SEQUENCING_LAB.value: "to_sequencing_lab"}
+# Los dos estados de bioinformática son etapas distintas para el paciente (glosario 55 y 56).
+BIOINFORMATICS_STAGE = {StudyStatus.IN_BIOINFORMATICS: "data_received", StudyStatus.UNDER_ANALYSIS: "analysis"}
 
 
 def tracking_stage(
@@ -36,7 +38,8 @@ def tracking_stage(
     if study_status == RESULT_AVAILABLE_STATUS:
         return "result_available"
     if study_status in BIOINFORMATICS_STATUSES:
-        return "analysis"
+        # Un estado nuevo de bioinformática sin etapa propia no vuelve a la etapa de la muestra.
+        return BIOINFORMATICS_STAGE.get(study_status, "analysis")
     if study_status == REQUIRES_RESAMPLE:
         return "resample"
     return SAMPLE_STAGE.get(current_sample_status, "extraction")

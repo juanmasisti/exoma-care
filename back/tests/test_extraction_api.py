@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.routes import extraction as extraction_routes
 from app.api.routes.extraction import get_resample_notifier
 from app.domain.entities.logistics import TIMEZONE
-from app.domain.entities.study import BIOINFORMATICS_STATUSES
+from app.domain.entities.study import BIOINFORMATICS_STATUSES, StudyStatus
 from app.infrastructure.database.logistics_models import (
     AppointmentModel, ExtractionNoticeModel, SampleEventModel, SampleModel,
 )
@@ -405,8 +405,8 @@ def test_stage_follows_the_current_sample(sample_status, stage):
 
 def test_stage_after_the_trip_follows_the_study_status():
     # Estados de bioinformática tomados de sus constantes, no escritos a mano.
-    for status in BIOINFORMATICS_STATUSES:
-        assert tracking_stage(status, "in_transit_to_sequencing_lab") == "analysis"
+    stages = {status: tracking_stage(status, "in_transit_to_sequencing_lab") for status in BIOINFORMATICS_STATUSES}
+    assert stages == {StudyStatus.IN_BIOINFORMATICS: "data_received", StudyStatus.UNDER_ANALYSIS: "analysis"}
     assert tracking_stage(RESULT_AVAILABLE_STATUS, "in_transit_to_sequencing_lab") == "result_available"
     assert tracking_stage(REQUIRES_RESAMPLE, None) == "resample"
 

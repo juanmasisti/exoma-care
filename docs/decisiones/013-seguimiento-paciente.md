@@ -16,8 +16,8 @@ Fecha: 16/11/2026. Área de logística (Ivo).
   tendría por dónde entrar en remuestreo o con la muestra lista. Devuelve solo estudios propios
   con al menos una muestra.
 - **La etapa la calcula el back** (`tracking_stage`). Así el front no repite estados de
-  bioinformática a mano: salen de `BIOINFORMATICS_STATUSES` (dominio) y
-  `RESULT_AVAILABLE_STATUS` (`use_cases/bioinformatics.py`). El estado del estudio manda en
+  bioinformática a mano: salen de `StudyStatus.IN_BIOINFORMATICS` y `StudyStatus.UNDER_ANALYSIS`
+  (dominio) y `RESULT_AVAILABLE_STATUS` (`use_cases/bioinformatics.py`). El estado del estudio manda en
   resultado, análisis y remuestreo; en lo demás, la muestra vigente. `received` e `in_sample_set` son la misma etapa para
   el paciente.
 - **Motivo del remuestreo**: el `reason` del último descarte (lo carga bioinformática con
@@ -30,6 +30,11 @@ Fecha: 16/11/2026. Área de logística (Ivo).
 - Las etapas hechas y por venir llevan un texto oculto para lector de pantalla (no solo color).
 - Sin fechas estimadas ni "resultado estimado" del prototipo (el dominio los marca como
   inventados).
+- **Datos recibidos y en análisis, separados** (24/11). Antes `en_area_bioinformatica` y
+  `en_analisis` eran una sola etapa; el glosario los distingue (55 y 56). Ahora son
+  `data_received` ("Datos recibidos, esperando análisis") y `analysis` ("En análisis"), con un
+  diccionario por constante de `StudyStatus`. Si bioinformática suma un estado a
+  `BIOINFORMATICS_STATUSES`, la prueba de `tracking_stage` falla hasta asignarle etapa; mientras tanto, en ejecución, cae en `analysis`.
 
 ## Pendiente y abierto
 

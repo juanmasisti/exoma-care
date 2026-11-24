@@ -285,7 +285,8 @@ el paciente no llegaría al seguimiento justo cuando la muestra está lista o ha
 401 sin sesión y 403 con otro rol.
 
 `stage` lo calcula el back (`tracking_stage` en `use_cases/extraction.py`). Los estados de
-bioinformática salen de sus constantes (`BIOINFORMATICS_STATUSES` y `RESULT_AVAILABLE_STATUS`):
+bioinformática salen de sus constantes (`StudyStatus.IN_BIOINFORMATICS`, `StudyStatus.UNDER_ANALYSIS` y
+`RESULT_AVAILABLE_STATUS`); son 8 etapas más el remuestreo:
 
 | `stage` | Texto para el paciente | Cuándo |
 | --- | --- | --- |
@@ -294,7 +295,8 @@ bioinformática salen de sus constantes (`BIOINFORMATICS_STATUSES` y `RESULT_AVA
 | `to_lab` | En camino al laboratorio | Muestra `with_transporter` |
 | `central_lab` | En el laboratorio central | Muestra `received` o `in_sample_set` |
 | `to_sequencing_lab` | En viaje al laboratorio de análisis | Muestra `in_transit_to_sequencing_lab` (antes `in_transit_to_korea`, decisión 016) |
-| `analysis` | En análisis | Estudio en un estado de bioinformática |
+| `data_received` | Datos recibidos, esperando análisis | Estudio `en_area_bioinformatica` |
+| `analysis` | En análisis | Estudio `en_analisis` |
 | `result_available` | Resultado disponible | Estudio con el resultado disponible |
 | `resample` | Hay que repetir la extracción | Estudio `requiere_remuestreo` |
 
