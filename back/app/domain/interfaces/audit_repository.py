@@ -1,0 +1,9 @@
+from typing import Protocol
+
+
+class AuditRepository(Protocol):
+    def exists(self, entity: str, entity_id: int) -> bool: ...
+
+    def owner_user_id(self, entity: str, entity_id: int) -> int | None: ...
+
+    def history(self, entity: str, entity_id: int) -> list[dict]: ...

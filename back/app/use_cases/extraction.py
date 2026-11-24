@@ -31,6 +31,16 @@ SAMPLE_STAGE = {SampleStatus.READY_FOR_PICKUP.value: "ready_for_pickup", SampleS
 BIOINFORMATICS_STAGE = {StudyStatus.IN_BIOINFORMATICS: "data_received", StudyStatus.UNDER_ANALYSIS: "analysis"}
 
 
+def stage_dates(events: list[dict]) -> dict[str, datetime]:
+    """Fecha en que la muestra llegó a cada etapa (la primera vez), desde su historial de dominio."""
+    dates = {}
+    for event in events:
+        stage = SAMPLE_STAGE.get(event["to_status"])
+        if stage is not None:
+            dates.setdefault(stage, event["at"])
+    return dates
+
+
 def tracking_stage(
     study_status: StudyStatus | str, current_sample_status: str | None
 ) -> str:
@@ -127,9 +137,10 @@ class ExtractionService:
         if status is None:
             raise NotFound("El estudio no existe o no es tuyo.")
         samples = self.samples.samples_with_events(study_id)
-        current = next((sample["status"] for sample in samples if sample["is_current"]), None)
+        current = next((sample for sample in samples if sample["is_current"]), None)
         return {"study_id": study_id, "code": study_code(study_id), "status": status,
-                "stage": tracking_stage(status, current),
+                "stage": tracking_stage(status, current and current["status"]),
+                "stage_dates": stage_dates(current["events"]) if current else {},
                 "requires_new_extraction": status == REQUIRES_RESAMPLE, "samples": samples}
 
     def estudios_esperando_aviso(self) -> list[dict]:

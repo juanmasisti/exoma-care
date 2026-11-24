@@ -411,6 +411,34 @@ def test_stage_after_the_trip_follows_the_study_status():
     assert tracking_stage(REQUIRES_RESAMPLE, None) == "resample"
 
 
+def test_tracking_brings_the_date_of_each_stage_of_the_current_sample(extraction):
+    http, engine, _ = extraction
+    book(http)
+    notice(http, "2.5")
+    tracking = http.get(f"/api/studies/{PAID}/tracking", headers=login(http, SOFIA)).json()
+    assert tracking["stage_dates"] == {"ready_for_pickup": "2026-11-02T10:05:00-03:00"}
+    [sample] = rows(engine, SampleModel)
+    with Session(engine) as session:
+        samples = SQLAlchemySampleRepository(session)
+        samples.change_status([sample.id], "ready_for_pickup", "with_transporter", LATER)
+        samples.change_status([sample.id], "with_transporter", "received", LATER.replace(hour=15))
+        samples.change_status([sample.id], "received", "in_sample_set", LATER.replace(hour=16))
+        session.commit()
+    tracking = http.get(f"/api/studies/{PAID}/tracking", headers=login(http, SOFIA)).json()
+    # central_lab es la primera vez que llegó (received), no cuando entró al lote.
+    assert tracking["stage_dates"] == {"ready_for_pickup": "2026-11-02T10:05:00-03:00",
+                                       "to_lab": "2026-11-03T09:00:00-03:00",
+                                       "central_lab": "2026-11-03T15:00:00-03:00"}
+
+
+def test_after_a_resample_there_are_no_stage_dates_until_the_new_sample(extraction):
+    http, engine, _ = extraction
+    book(http)
+    notice(http, "1.5")  # nace descartada: no hay muestra vigente
+    tracking = http.get(f"/api/studies/{PAID}/tracking", headers=login(http, SOFIA)).json()
+    assert (tracking["stage"], tracking["stage_dates"]) == ("resample", {})
+
+
 def test_my_trackings_list_own_studies_with_a_sample(extraction):
     http, _, _ = extraction
     assert http.get("/api/studies/tracking/mine", headers=login(http)).json() == []

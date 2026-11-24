@@ -96,6 +96,8 @@ class TrackingSummaryResponse(BaseModel):
 
 class TrackingResponse(TrackingSummaryResponse):
     samples: list[SampleResponse]
+    # Etapa → fecha en que llegó la muestra vigente. Análisis y resultado no tienen: son estados del estudio.
+    stage_dates: dict[str, datetime]
 
 
 @router.post("/webhooks/extraction", status_code=201, response_model=ExtractionNoticeResponse,
