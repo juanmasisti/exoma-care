@@ -72,3 +72,8 @@ Proyecto desarrollado en equipo por cuatro integrantes en el marco de una activi
 Este repositorio es público. Se utilizarán datos ficticios para demostraciones y pruebas.
 
 No deben incluirse datos reales de pacientes, credenciales, tokens, claves de API ni archivos con información sensible.
+
+## Datos para desarrollo y demos
+
+Consultar la [guía del seed](docs/seed-datos-demo.md) para conocer las cuentas,
+los escenarios precargados y cómo preparar la base local.

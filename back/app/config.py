@@ -17,6 +17,15 @@ class Settings(BaseSettings):
         frozen=True,
     )
 
+    mp_access_token: SecretStr | None = None
+    mp_webhook_secret: SecretStr | None = None
+    mp_collector_id: str = ''
+    mp_environment: str = 'test'
+    payments_usd_ars_rate: str | None = None
+    payments_quote_ttl_minutes: int = Field(default=30, ge=1, le=1440)
+    payments_public_backend_url: str = ''
+    payments_public_frontend_url: str = ''
+
     database_url: str = "sqlite:///./exoma_care.db"
     jwt_secret_key: SecretStr | None = None
     apigen_base_url: str | None = Field(

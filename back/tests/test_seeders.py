@@ -100,3 +100,37 @@ def test_patient_seeder_creates_demo_patient_for_existing_account(
         assert patient.usuario_id == 1
         assert patient.email == "patient@example.test"
     engine.dispose()
+
+
+def test_demo_patient_fixed_password_and_safe_reset(tmp_path, monkeypatch):
+    from seeders import users
+    from app.infrastructure.database.security import hash_password, verify_password
+    engine = create_engine(f"sqlite:///{tmp_path / 'demo-users.db'}")
+    factory = sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(users, 'engine', engine)
+    monkeypatch.setattr(users, 'SessionLocal', factory)
+    users.seed()
+    with factory.begin() as session:
+        patient = session.scalar(select(UserModel).where(UserModel.username == 'paciente-45000001'))
+        assert verify_password(users.DEFAULT_PASSWORD, patient.password_hash)
+        patient.password_hash = hash_password('old-random-password')
+        staff = session.scalar(select(UserModel).where(UserModel.username == 'ana.torres'))
+        staff.password_hash = hash_password('staff-personal-password')
+    users.seed()
+    with factory() as session:
+        patient = session.scalar(select(UserModel).where(UserModel.username == 'paciente-45000001'))
+        assert verify_password(users.DEFAULT_PASSWORD, patient.password_hash)
+        saved_hash = patient.password_hash
+        staff = session.scalar(select(UserModel).where(UserModel.username == 'ana.torres'))
+        assert verify_password('staff-personal-password', staff.password_hash)
+    users.seed()
+    with factory.begin() as session:
+        patient = session.scalar(select(UserModel).where(UserModel.username == 'paciente-45000001'))
+        assert patient.password_hash == saved_hash
+        patient.username = 'different-account'
+        patient.password_hash = hash_password('keep-password')
+    users.seed()
+    with factory() as session:
+        patient = session.scalar(select(UserModel).where(UserModel.username == 'different-account'))
+        assert verify_password('keep-password', patient.password_hash)
+    engine.dispose()

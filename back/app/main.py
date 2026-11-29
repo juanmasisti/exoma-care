@@ -23,6 +23,9 @@ from app.api.routes.studies import router as study_router
 from app.api.routes.study_requests import router as study_request_router
 from app.api.routes.transport import router as transport_router
 
+from app.api.routes.payments import router as payment_router
+from app.api.routes.payment_webhooks import router as payment_webhook_router
+
 app = FastAPI(title="EXOMA CARE API")
 
 app.include_router(auth_router)
@@ -47,3 +50,6 @@ app.include_router(terminology_router)
 app.include_router(clinical_integrations_router)
 app.include_router(familiogram_router)
 app.include_router(demo_router)
+
+app.include_router(payment_router)
+app.include_router(payment_webhook_router)
