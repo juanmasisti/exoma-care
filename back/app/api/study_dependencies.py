@@ -75,11 +75,12 @@ def get_study_request_service(
 
 def get_study_payment_service(
     repo: SqlAlchemyStudyRequestRepository = Depends(get_study_request_repository),
-    insurance: ObrasSocialesClient = Depends(get_obras_sociales_client),
-    coupons: CuponesClient = Depends(get_cupones_client),
     notifier: EmailStudyNotifier = Depends(get_study_notifier),
 ) -> StudyPaymentService:
-    return StudyPaymentService(repo, insurance, coupons, notifier=notifier)
+    # Resolve external providers only when the selected operation needs them.
+    return StudyPaymentService(
+        repo, get_obras_sociales_client, get_cupones_client, notifier=notifier
+    )
 
 
 def get_coupon_service(

@@ -147,7 +147,7 @@ def test_budget_is_issued_by_administrativo_only_and_once(client):
     assert client.get(url, headers=as_user("other_patient")).status_code == 403
 
 
-def test_full_flow_particular_payment_with_coupon(client):
+def test_coupon_assignment_and_retired_simulated_payment(client):
     study_id = budgeted(client)
     manager, physician, patient = as_user("manager"), as_user("physician"), as_user("patient")
 
@@ -161,11 +161,9 @@ def test_full_flow_particular_payment_with_coupon(client):
     mode = client.post(f"{BASE}/{study_id}/modalidad-pago", json={"mode": "particular"}, headers=patient)
     assert mode.status_code == 200 and mode.json()["status"] == "pendiente_pago"
     paid = client.post(f"{BASE}/{study_id}/pago", json={"coupon_code": code}, headers=patient)
-    assert paid.status_code == 200
-    body = paid.json()
-    assert body["status"] == "pagado"
-    assert body["operations"][0]["amount_cents"] == 45000
-    assert client.post(f"{BASE}/{study_id}/pago", headers=patient).status_code == 409
+    assert paid.status_code == 410
+    detail = client.get(f"{BASE}/{study_id}", headers=patient).json()
+    assert detail["status"] == "pendiente_pago" and not detail["operations"]
 
 
 def test_payment_endpoints_are_patient_only(client):
@@ -205,7 +203,7 @@ def test_insurance_flow_reject_demand_authorize(client):
     done = client.post(f"{BASE}/{study_id}/cobertura/autorizar", json={"porcentaje": 60}, headers=admin)
     assert done.status_code == 200
     assert done.json()["budget"]["split"] == {"insurer_cents": 30000, "patient_cents": 20000, "estimated": False}
-    assert client.post(f"{BASE}/{study_id}/pago", headers=patient).json()["status"] == "autorizado"
+    assert client.post(f"{BASE}/{study_id}/pago", headers=patient).status_code == 410
 
 
 def test_coupon_endpoints_permissions_and_validation(client):
@@ -250,10 +248,58 @@ def test_reanalysis_flow_skips_extraction_and_coupons(client):
     assert (budget["total_cents"], budget["discount_cents"]) == (35000, 15000)
     patient = as_user("patient")
     assert client.post(f"{BASE}/{study['id']}/modalidad-pago", json={"mode": "particular"}, headers=patient).status_code == 200
-    assert client.post(f"{BASE}/{study['id']}/pago", json={"coupon_code": "1000"}, headers=patient).status_code == 422
+    assert client.post(f"{BASE}/{study['id']}/pago", json={"coupon_code": "1000"}, headers=patient).status_code == 410
     paid = client.post(f"{BASE}/{study['id']}/pago", headers=patient)
-    assert paid.status_code == 200, paid.text
-    assert paid.json()["status"] == "en_area_bioinformatica"
+    assert paid.status_code == 410, paid.text
 
     origin = client.get(f"{BASE}/{origin_id}", headers=as_user("bio")).json()
     assert [item["id"] for item in origin["reanalyses"]] == [study["id"]]
+
+
+@pytest.mark.parametrize("mode,expected", [("particular", 200), ("obra_social", 503)])
+def test_payment_mode_without_unrelated_provider_configuration(client, monkeypatch, mode, expected):
+    from app.api import study_dependencies as dependencies
+
+    study_id = budgeted(client)
+    app.dependency_overrides.pop(get_study_payment_service)
+    app.dependency_overrides[dependencies.get_study_request_repository] = lambda: client_repo["repo"]
+    app.dependency_overrides[dependencies.get_study_notifier] = lambda: None
+
+    def missing_key():
+        raise RuntimeError("Not configured")
+
+    monkeypatch.setattr(dependencies, "get_obras_sociales_api_key", missing_key)
+    monkeypatch.setattr(dependencies, "get_cupones_api_key", missing_key)
+    response = client.post(
+        f"{BASE}/{study_id}/modalidad-pago",
+        json={"mode": mode, "obra_social_id": "os-1" if mode == "obra_social" else None},
+        headers=as_user("patient"),
+    )
+    assert response.status_code == expected, response.text
+    detail = client.get(f"{BASE}/{study_id}", headers=as_user("patient")).json()
+    assert detail["status"] == ("pendiente_pago" if mode == "particular" else "creado")
+    assert not detail["operations"]
+
+
+def test_insurance_selection_does_not_require_coupons(client, monkeypatch):
+    from app.api import study_dependencies as dependencies
+
+    study_id = budgeted(client)
+    app.dependency_overrides.pop(get_study_payment_service)
+    app.dependency_overrides[dependencies.get_study_request_repository] = lambda: client_repo["repo"]
+    app.dependency_overrides[dependencies.get_study_notifier] = lambda: None
+    monkeypatch.setattr(dependencies, "ObrasSocialesClient", lambda **kwargs: FakeInsurance())
+    monkeypatch.setattr(dependencies, "get_obras_sociales_api_key", lambda: "test-key")
+    monkeypatch.setattr(dependencies, "get_obras_sociales_base_url", lambda: "https://insurance.test")
+
+    def missing_key():
+        raise RuntimeError("Not configured")
+
+    monkeypatch.setattr(dependencies, "get_cupones_api_key", missing_key)
+    response = client.post(
+        f"{BASE}/{study_id}/modalidad-pago",
+        json={"mode": "obra_social", "obra_social_id": "os-1"},
+        headers=as_user("patient"),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "pendiente_autorizacion"

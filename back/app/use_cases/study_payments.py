@@ -13,6 +13,7 @@ Reglas:
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from functools import cached_property
 from pathlib import PurePath
 from typing import Any
 
@@ -65,21 +66,31 @@ class StudyPaymentService:
     def __init__(
         self,
         repo: StudyRequestRepository,
-        insurance: InsuranceGateway,
-        coupons: CouponGateway,
+        insurance: InsuranceGateway | Callable[[], InsuranceGateway],
+        coupons: CouponGateway | Callable[[], CouponGateway],
         *,
         today: Callable[[], date] = date.today,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         notifier: StudyNotifier | None = None,
     ):
         self._repo = repo
-        self._insurance = insurance
-        self._coupons = coupons
+        self._insurance_source = insurance
+        self._coupons_source = coupons
         self._today = today
         self._now = now
         self._notifier = notifier or NoStudyNotifications()
 
     # --- Obras sociales (listado para el selector) ---
+
+    @cached_property
+    def _insurance(self) -> InsuranceGateway:
+        source = self._insurance_source
+        return source() if callable(source) else source
+
+    @cached_property
+    def _coupons(self) -> CouponGateway:
+        source = self._coupons_source
+        return source() if callable(source) else source
 
     async def listar_obras_sociales(self, buscar: str | None = None) -> list[dict[str, Any]]:
         return [

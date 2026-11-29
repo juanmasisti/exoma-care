@@ -277,15 +277,6 @@ async def submit_coverage_demand(
         raise to_http_error(exc) from exc
 
 
-@router.post("/{study_id}/pago")
-async def pay_study(
-    study_id: PositiveInt,
-    body: PayRequest | None = None,
-    actor: AuthenticatedUser = Depends(patient_roles),
-    service: StudyPaymentService = Depends(get_study_payment_service),
-) -> dict[str, Any]:
-    try:
-        coupon = body.coupon_code if body is not None else None
-        return await service.pagar(study_id, actor, coupon)
-    except HANDLED_ERRORS as exc:
-        raise to_http_error(exc) from exc
+@router.post("/{study_id}/pago", deprecated=True)
+async def pay_study(study_id: PositiveInt, actor: AuthenticatedUser = Depends(patient_roles)):
+    raise HTTPException(410, detail="El pago simulado fue retirado. Elegí un medio desde la sección Pagos.")
