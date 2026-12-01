@@ -146,6 +146,29 @@ Estados pendientes en el cuerpo. Errores: 401 sin sesión/firma, 403 sin permiso
 
 Las pruebas automáticas usan bases temporales y transportes simulados; no consumen credenciales reales.
 
+## Factura electrónica
+
+Al confirmarse un pago con importe, se emite una Factura C en ARCA (Afip SDK, modo desarrollo, sin validez fiscal). Si ARCA falla, el pago sigue confirmado y la factura queda en `error`. Detalle en la [decisión 022](decisiones/022-facturacion-arca.md).
+
+Configuración en **back/.env** (sin subir el token):
+
+```dotenv
+AFIP_ACCESS_TOKEN=
+AFIP_ENVIRONMENT=dev
+```
+
+Sin token, o con otro entorno, no se factura. Si `AFIP_CUIT` y `AFIP_PUNTO_VENTA` no están en el `.env`, se usan el CUIT de prueba de Afip SDK y el punto de venta 1. No dejarlas vacías (`AFIP_CUIT=`): un valor vacío no es un número y el backend no arranca. Lo mismo con `AFIP_ENVIRONMENT=` vacío: no vale `dev` y no se factura.
+
+Contrato en /docs, etiqueta facturas. Prefijo /api/solicitudes-estudio/{id}/factura:
+
+| Método | Ruta | Función |
+|---|---|---|
+| GET | raíz del prefijo | Estado, número, CAE, vencimiento e importe; paciente dueño o administrativo |
+| GET | /pdf | PDF de la factura emitida; mismos permisos |
+| POST | /reintentar | Vuelve a emitir una factura en `error`; solo administrativo |
+
+Errores: 401 sin sesión, 403 sin permiso, 404 estudio inexistente o sin factura, 409 factura no emitida (PDF) o que no está en `error` (reintento) y 503 facturación no configurada (solo en el reintento: ver la factura y su PDF funciona igual).
+
 ## Estudio pendiente sin botón de pago
 
 Si aparece «Pendiente de pago» junto con «Todavía no se emitió el presupuesto», el registro no está listo para cobrar. El estudio mínimo de `seeders studies` puede tener esta combinación: su estado sirve para otras demos, pero carece del presupuesto necesario.
