@@ -1,4 +1,5 @@
 """Confirmación única y conciliación con evidencia del proveedor."""
+import logging
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from app.domain.entities.payment import PaymentConflict
@@ -9,6 +10,8 @@ from app.infrastructure.external_services.errors import ExternalServiceError
 from app.use_cases.payment_checkout import issue
 from app.use_cases.coupons import patient_ref
 from app.use_cases.study_notifications import notify
+
+logger = logging.getLogger(__name__)
 
 
 async def recover_coupon(service, attempt_id):
@@ -96,6 +99,15 @@ async def settle(service, attempt_id, actor_id=None):
     repo.commit()
     await redeem_coupon(service,attempt_id)
     await notify(service.notifier.estudio_habilitado,service.studies.get_study(study.id))
+
+    if service.invoices is not None:
+        # La factura es best effort, como el aviso: si algo falla, el pago ya confirmado no se rompe.
+        try:
+            await service.invoices.por_pago(study_id=a.study_id, patient_id=q.patient_id,
+            operation_id=operation_id, ars_cents=q.ars_cents, pagado_el=a.confirmed_at)
+        except Exception:  # noqa: BLE001
+            repo.rollback()
+            logger.exception("Falló la factura del estudio %s.", a.study_id)
 
 
 def payment_cents(payment):

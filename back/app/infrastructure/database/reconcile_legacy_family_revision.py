@@ -24,7 +24,7 @@ FAMILY_TABLES = {"patient_family_records", "family_members", "family_member_symp
 # Migraciones posteriores a 0005: esta herramienta solo llega a 0005; lo que sigue es alembic upgrade.
 REVISIONS_AFTER_0005 = {
     "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015", "0016", "0017", "0018", "0019", "0020", "0021",
-    "0022"
+    "0022", "0023",
 }
 TABLES_AFTER_0005 = {
     "studies", "notification_logs", "appointments", "extraction_notices", "samples", "sample_events",
@@ -35,6 +35,8 @@ TABLES_AFTER_0005 = {
     "daily_routes", "route_stops", "route_pickups", "sample_sets", "sample_set_items",
     # Migración 0022: registro de auditoría.
     "audit_log",
+    # Migración 0023: facturas electrónicas.
+    "invoices",
 }
 
 

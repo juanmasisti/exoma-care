@@ -29,8 +29,8 @@ from app.infrastructure.database import (  # noqa: F401
 LOGISTICS_TABLES = {"appointments", "extraction_notices", "samples", "sample_events"}
 # Tablas de la 0018 (transporte y lotes): dependen de samples, que la base legacy 0011 no tiene;
 # esta herramienta solo llega a 0013 y lo que sigue es alembic upgrade.
-# audit_log (0022) se excluye por lo mismo: es posterior a 0013.
-TRANSPORT_TABLES = {"daily_routes", "route_stops", "route_pickups", "sample_sets", "sample_set_items", "audit_log"}
+# audit_log (0022) e invoices (0023) se excluyen por lo mismo: son posteriores a 0013.
+TRANSPORT_TABLES = {"daily_routes", "route_stops", "route_pickups", "sample_sets", "sample_set_items", "audit_log", "invoices"}
 LEGACY_REVISION = "0011"
 INTEGRATED_REVISION = "0013"
 

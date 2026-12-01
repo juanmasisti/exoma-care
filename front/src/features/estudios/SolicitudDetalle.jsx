@@ -10,6 +10,7 @@ import {
 import { dateTime, money, percentLabel, statusLabel, statusTone } from './format.js'
 import './estudios.css'
 import PaymentPanel from './PaymentPanel.jsx'
+import Factura from './Factura.jsx'
 
 const COVERAGE_LABELS = { pendiente: 'Pendiente', autorizada: 'Autorizada', rechazada: 'Rechazada', demanda_en_curso: 'Demanda en curso' }
 const OPERATION_LABELS = { cobro_paciente: 'Cobro al paciente', cobertura_obra_social: 'Cobertura de obra social' }
@@ -147,6 +148,7 @@ export default function SolicitudDetalle({ session }) {
             </section>}
 
             {budget && (patient || admin) && <PaymentPanel key={study.id} study={study} patient={patient} admin={admin} onChanged={refreshStudy} />}
+            {(patient || admin) && study.operations.some((op) => op.type === 'cobro_paciente') && <Factura key={`factura-${study.id}`} studyId={study.id} admin={admin} />}
 
             {study.operations.length > 0 && <section className="est-card">
               <h2>Operaciones financieras</h2>
