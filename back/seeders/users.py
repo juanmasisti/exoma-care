@@ -1,10 +1,9 @@
-import secrets
 from datetime import date
 
 from sqlalchemy import select
 
 from app.infrastructure.database.models import UserModel, UserRole
-from app.infrastructure.database.security import hash_password
+from app.infrastructure.database.security import hash_password, verify_password
 from app.infrastructure.database.session import Base, SessionLocal, engine
 
 DEFAULT_PASSWORD = "Exoma2024!"
@@ -70,6 +69,7 @@ def seed() -> None:
     created = 0
     skipped = 0
     patient_credentials: tuple[str, str] | None = None
+    reset = 0
 
     with SessionLocal.begin() as session:
         for user_data in INITIAL_USERS:
@@ -83,11 +83,24 @@ def seed() -> None:
                 )
 
             if duplicate is not None:
+                # Only reset the exact shared demo account, never a DNI/email collision.
+                is_demo_patient = (
+                    user_data["role"] is UserRole.PATIENT
+                    and duplicate.role == UserRole.PATIENT
+                    and duplicate.username == user_data["username"]
+                    and duplicate.email == user_data["email"]
+                    and duplicate.national_id == national_id
+                )
+                if is_demo_patient:
+                    if not verify_password(DEFAULT_PASSWORD, duplicate.password_hash):
+                        duplicate.password_hash = hash_password(DEFAULT_PASSWORD)
+                        reset += 1
+                    patient_credentials = (duplicate.username, DEFAULT_PASSWORD)
                 skipped += 1
                 continue
 
             is_patient = user_data["role"] is UserRole.PATIENT
-            password = secrets.token_urlsafe(18) if is_patient else DEFAULT_PASSWORD
+            password = DEFAULT_PASSWORD
             new_user_data = {
                 **user_data,
                 "role": user_data["role"].value,
@@ -103,9 +116,12 @@ def seed() -> None:
     print(f"Seeder finalizado: {created} usuario(s) creado(s), {skipped} omitido(s).")
     if patient_credentials is not None:
         username, password = patient_credentials
-        print("Credenciales de prueba del paciente (guárdalas; no se volverán a mostrar):")
+        print("Credenciales fijas del paciente DEMO:")
         print(f"  Usuario: {username}")
-        print(f"  Contraseña temporal: {password}")
+        print(f"  Contraseña: {password}")
+        print("  Email: sofia.ramirez@exoma.test")
+    if reset:
+        print("Contraseña del paciente DEMO restablecida.")
     if created:
         print(f"Contraseña inicial de los usuarios no pacientes: {DEFAULT_PASSWORD}")
 

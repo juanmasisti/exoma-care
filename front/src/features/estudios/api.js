@@ -66,10 +66,6 @@ export async function submitDemand(studyId, file) {
     timeout: 60000,
   })).data
 }
-export async function payStudy(studyId, couponCode) {
-  return (await api.post(`${BASE}/${studyId}/pago`, couponCode ? { coupon_code: couponCode } : {})).data
-}
-
 // --- Cupones (EC-12) ---
 export async function listCoupons(status) { return (await api.get('/cupones', { params: status ? { estado: status } : {} })).data }
 export async function listCouponPhysicians() { return (await api.get('/cupones/medicos')).data }

@@ -5,7 +5,8 @@ el profesor**.
 
 ## Qué se hizo
 
-- Tabla genérica `audit_log` (migración `0020`): entidad (nombre de la tabla) e id, padre opcional,
+- Tabla genérica `audit_log` (migración `0022`; nació como `0020` y se renumeró al integrar develop,
+  donde la `0020` y la `0021` ya eran de catálogo y pagos): entidad (nombre de la tabla) e id, padre opcional,
   acción (`create`, `update`, `delete`), campos con valor anterior y nuevo (`changes`, JSON
   `{campo: [anterior, nuevo]}`), quién (`actor_id`, `actor_name`), cuándo (`at`, UTC) y por qué
   (`reason`). Sin clave foránea a `users`: el registro sobrevive aunque se borre el usuario.
@@ -79,7 +80,7 @@ el profesor**.
 - Avisar a Tomás: `studies` no está auditada: en Seguimiento, "Datos recibidos", "En análisis" y "Resultado
   disponible" no tienen fecha, por eso el bloque se llama "Fechas de tu muestra". Si Tomás suma
   `studies` a la lista, se pueden agregar.
-- Avisar a Juanma (`reconcile_legacy_family_revision.py`: `0020` y `audit_log`) y al dueño de
+- Avisar a Juanma (`reconcile_legacy_family_revision.py`: `0022` y `audit_log`) y al dueño de
   `reconcile_legacy_bioinformatics_revision.py` (`audit_log` excluida como las tablas de la 0018).
 - Los campos se muestran al personal con su nombre técnico (`picked_up_at: — → ...`). Si el
   administrativo lo pide, se agregan textos por campo.

@@ -62,17 +62,20 @@ Set-Location .\back
 .\.venv\Scripts\python.exe -m seeders
 ```
 
-El comando aplica `alembic upgrade head` antes de cargar usuarios, catálogo
-DEMO, la cuenta y ficha de paciente DEMO, logística y estudios. Crea un estudio
-disponible para bioinformática y es idempotente: al repetirlo conserva datos
-existentes y no duplica los datos DEMO. También puede ejecutarse un solo grupo con `python -m seeders users`,
-`patients`, `catalog`, `concepts`, `logistics` o `studies`; todos aplican
-primero las migraciones.
+El comando aplica `alembic upgrade head` y carga cuentas, ficha del paciente,
+catálogo clínico versionado, logística y estudios. Conserva datos existentes;
+algunos escenarios se completan según su estado actual.
 
-Los usuarios y catálogos son ficticios y solo sirven para desarrollo. Las
-cuentas de personal DEMO usan la contraseña inicial documentada por el
-seeder; el paciente DEMO recibe una contraseña aleatoria que se muestra una
-sola vez cuando se crea. No usar estos datos ni credenciales en producción.
+La [guía de datos del seed](../docs/seed-datos-demo.md) detalla cuentas,
+comandos, escenarios y qué ocurre al repetir cada carga.
+
+Los usuarios y escenarios DEMO son ficticios y solo sirven para desarrollo. Las
+cuentas DEMO usan la contraseña inicial `Exoma2024!`. El paciente compartido
+es `sofia.ramirez@exoma.test` (usuario `paciente-45000001`, DNI `45000001`).
+Ejecutar `./.venv/Scripts/python.exe -m seeders users` desde `back` también
+restablece esa contraseña para el paciente DEMO existente, si coinciden su
+rol, usuario, email y DNI. No cambia contraseñas de otras cuentas existentes.
+No usar estos datos ni credenciales en producción.
 
 El seeder de usuarios incluye una cuenta DEMO `super_admin`. Al iniciar sesión,
 el Super Admin puede usar el dashboard de [administración de usuarios](../front/src/features/admin/UsersDashboard.jsx)
@@ -155,3 +158,18 @@ nuevo fuera del repositorio:
 ```
 
 No usar `alembic stamp` ni ejecutar la reconciliación sin revisar el respaldo.
+
+
+### Catálogo clínico inicial
+
+El seed común carga criterios SNOMED versionados de CDSS, con cardinales múltiples.
+La búsqueda de síntomas sigue usando SNOMED remoto. Para bases ya existentes,
+consultar [actualización del catálogo](../docs/catalogo-patologias.md): inspeccionar
+con `python -m seeders catalog-upgrade` y aplicar explícitamente con `--apply` tras
+respaldar y migrar. No se sobrescriben criterios personalizados ni historias.
+
+## Pagos con Mercado Pago y efectivo
+
+La migración 0021 incorpora cotizaciones ARS, reservas y conciliación.
+Ver [guía de configuración, funcionamiento y pruebas](../docs/pagos.md).
+Los seeders mantienen sus pagos históricos simulados; la ruta pública simulada devuelve 410.

@@ -4,11 +4,12 @@ import { Link, useParams } from 'react-router-dom'
 import ClinicalLayout from '../../components/layout/ClinicalLayout.jsx'
 import { errorMessage } from '../../services/api.js'
 import {
-  authorizeCoverage, choosePaymentMode, getStudyRequest, issueBudget, listCoupons, listInsurers,
-  payStudy, rejectCoverage, submitDemand, downloadStudyResult, downloadStudyResultSvg,
+  authorizeCoverage, choosePaymentMode, getStudyRequest, issueBudget, listInsurers,
+  rejectCoverage, submitDemand, downloadStudyResult, downloadStudyResultSvg,
 } from './api.js'
 import { dateTime, money, percentLabel, statusLabel, statusTone } from './format.js'
 import './estudios.css'
+import PaymentPanel from './PaymentPanel.jsx'
 
 const COVERAGE_LABELS = { pendiente: 'Pendiente', autorizada: 'Autorizada', rechazada: 'Rechazada', demanda_en_curso: 'Demanda en curso' }
 const OPERATION_LABELS = { cobro_paciente: 'Cobro al paciente', cobertura_obra_social: 'Cobertura de obra social' }
@@ -41,6 +42,7 @@ export default function SolicitudDetalle({ session }) {
     try { setStudy(await action()); return true } catch (failure) { setActionError(errorMessage(failure)); return false } finally { setBusy(false) }
   }, [])
 
+  const refreshStudy = useCallback(() => setRetry(n => n + 1), [])
   const budget = study?.budget
   const split = budget?.split
 
@@ -144,6 +146,8 @@ export default function SolicitudDetalle({ session }) {
               </dl>
             </section>}
 
+            {budget && (patient || admin) && <PaymentPanel key={study.id} study={study} patient={patient} admin={admin} onChanged={refreshStudy} />}
+
             {study.operations.length > 0 && <section className="est-card">
               <h2>Operaciones financieras</h2>
               <div className="est-table-scroll"><table className="est-table"><thead><tr><th>Operación</th><th>Estado</th><th>Importe</th><th>Descuento</th><th>Fecha</th></tr></thead><tbody>
@@ -184,8 +188,8 @@ function NextStep({ study, admin, patient, busy, run }) {
     return patient ? <RejectedOptions study={study} busy={busy} run={run} />
       : <p className="est-help" style={{ marginTop: 0 }}>La obra social rechazó la cobertura. El paciente puede presentar una demanda o pagar como particular.</p>
   }
-  if (status === 'pendiente_pago') return patient ? <PayForm study={study} busy={busy} run={run} />
-    : <p className="est-help" style={{ marginTop: 0 }}>Falta que el paciente abone {money(budget?.split?.patient_cents)}.</p>
+  if (status === 'pendiente_pago' && !budget) return <p className="est-help" style={{ marginTop: 0 }}>Este estudio no tiene un presupuesto emitido. El pago no está habilitado; contactá a administración para revisar la solicitud.</p>
+  if (status === 'pendiente_pago') return <p className="est-help" style={{ marginTop: 0 }}>Consultá la sección Pago del estudio para elegir el medio de pago o verificar el cobro.</p>
   if (study.is_reanalysis && (status === 'en_area_bioinformatica' || status === 'en_analisis')) {
     return <div className="est-success"><CheckCircle2 size={16} aria-hidden="true" /><p>Reanálisis habilitado. No hace falta turno ni extracción: el exoma ya está en bioinformática.</p></div>
   }
@@ -211,7 +215,7 @@ function PaymentModeForm({ study, busy, run }) {
 
   return <form className="est-inline-form" onSubmit={(event) => { event.preventDefault(); run(() => choosePaymentMode(study.id, mode, insurerId)) }}>
     <p className="est-help" style={{ margin: 0 }}>Total del estudio: <strong>{money(study.budget.total_cents)}</strong>. Elegí cómo lo abonás.</p>
-    <label className={`est-option ${mode === 'particular' ? 'est-selected' : ''}`}><input type="radio" name="mode" checked={mode === 'particular'} onChange={() => setMode('particular')} /><span><strong>Pago particular</strong><small>Abonás el total con tarjeta (simulado).</small></span></label>
+    <label className={`est-option ${mode === 'particular' ? 'est-selected' : ''}`}><input type="radio" name="mode" checked={mode === 'particular'} onChange={() => setMode('particular')} /><span><strong>Pago particular</strong><small>Abonás con Mercado Pago o en efectivo en el laboratorio.</small></span></label>
     <label className={`est-option ${mode === 'obra_social' ? 'est-selected' : ''}`}><input type="radio" name="mode" checked={mode === 'obra_social'} onChange={() => setMode('obra_social')} /><span><strong>Obra social</strong><small>La obra social cubre su parte y abonás el resto como particular.</small></span></label>
     {mode === 'obra_social' && <div>
       <label htmlFor="est-insurer">Obra social</label>
@@ -271,42 +275,4 @@ function RejectedOptions({ study, busy, run }) {
     <p className="est-help" style={{ margin: 0 }}>O abonás el estudio como particular:</p>
     <div className="est-actions"><button type="button" disabled={busy} onClick={() => run(() => choosePaymentMode(study.id, 'particular'))}>Pagar como particular</button></div>
   </div>
-}
-
-function PayForm({ study, busy, run }) {
-  const [coupons, setCoupons] = useState(null)
-  const [code, setCode] = useState('')
-  const [loadError, setLoadError] = useState('')
-  const reanalysis = study.is_reanalysis
-
-  useEffect(() => {
-    if (reanalysis) return undefined  // los cupones no se aplican a los reanálisis
-    let active = true
-    listCoupons('paciente').then((data) => { if (active) setCoupons(data) }).catch((failure) => { if (active) setLoadError(errorMessage(failure)) })
-    return () => { active = false }
-  }, [reanalysis])
-
-  const coupon = coupons?.find((item) => item.code === code)
-  const gross = study.budget.split.patient_cents
-  const discount = coupon ? Math.round(gross * coupon.percentage / 100) : 0
-
-  return <form className="est-inline-form" onSubmit={(event) => { event.preventDefault(); run(() => payStudy(study.id, code)) }}>
-    <ul className="est-lines">
-      {study.budget.split.insurer_cents > 0 && <li><span>Cubre la obra social</span><strong>{money(study.budget.split.insurer_cents)}</strong></li>}
-      <li><span>A tu cargo</span><strong>{money(gross)}</strong></li>
-      {coupon && <li><span>Cupón {percentLabel(coupon.percentage)}</span><strong>− {money(discount)}</strong></li>}
-      <li className="est-total"><span>Total a pagar</span><strong>{money(gross - discount)}</strong></li>
-    </ul>
-    {reanalysis ? <p className="est-help" style={{ margin: 0 }}>El reanálisis ya tiene su descuento: no admite cupones.</p> : <div>
-      <label htmlFor="est-coupon">Cupón de descuento (opcional)</label>
-      {loadError ? <p className="est-help" role="alert">{loadError}</p>
-        : <select id="est-coupon" value={code} onChange={(event) => setCode(event.target.value)} disabled={!coupons}>
-          <option value="">Sin cupón</option>
-          {(coupons || []).map((item) => <option key={item.code} value={item.code}>{item.code} · {percentLabel(item.percentage)}</option>)}
-        </select>}
-      <p className="est-help">El cupón se aplica sobre lo que pagás vos y no se puede reutilizar.</p>
-    </div>}
-    <p className="est-help" style={{ margin: 0 }}>El pago es simulado: no se cobra ninguna tarjeta real.</p>
-    <div className="est-actions"><button type="submit" className="est-primary" disabled={busy}>{busy ? 'Procesando pago...' : 'Pagar'}</button></div>
-  </form>
 }
