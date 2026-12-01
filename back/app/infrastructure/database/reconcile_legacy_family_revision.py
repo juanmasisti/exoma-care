@@ -23,7 +23,8 @@ LOGISTICS_TABLES = {"provinces", "extraction_centers", "holidays"}
 FAMILY_TABLES = {"patient_family_records", "family_members", "family_member_symptoms", "family_member_diagnoses", "patient_family_revisions"}
 # Migraciones posteriores a 0005: esta herramienta solo llega a 0005; lo que sigue es alembic upgrade.
 REVISIONS_AFTER_0005 = {
-    "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015", "0016", "0017", "0018", "0019", "0020", "0021"
+    "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015", "0016", "0017", "0018", "0019", "0020", "0021",
+    "0022"
 }
 TABLES_AFTER_0005 = {
     "studies", "notification_logs", "appointments", "extraction_notices", "samples", "sample_events",
@@ -32,6 +33,8 @@ TABLES_AFTER_0005 = {
     "financial_operations", "coupons", "familiogram_documents", "pathology_additional_cardinals", "payment_quotes", "payment_attempts", "provider_payments", "payment_events",
     # Migración 0018: órdenes del día, retiros y sample sets.
     "daily_routes", "route_stops", "route_pickups", "sample_sets", "sample_set_items",
+    # Migración 0022: registro de auditoría.
+    "audit_log",
 }
 
 

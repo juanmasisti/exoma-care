@@ -6,6 +6,7 @@ import { errorMessage } from '../../../services/api.js'
 import { dateLabel, timeLabel } from '../turnos/fecha.js'
 import { getMyRoute, listDailyRoutes, pickUp, registerArrival, today } from './api.js'
 import RecorridoMap from './RecorridoMap.jsx'
+import HistorialEntidad from '../historial/HistorialEntidad.jsx'
 import '../turnos/turnos.css'
 import './transportista.css'
 
@@ -119,6 +120,7 @@ function Inicio({ date, provinceId, onProvince, route, error }) {
                   <Link className="turnos-action-secondary" to="/transporte/a-bordo">Muestras a bordo</Link>
                 </div>
               </div>
+              <HistorialEntidad folded entity="daily_routes" id={route.id} title="Historial del recorrido" />
             </>}
   </>
 }

@@ -78,7 +78,7 @@ beforeEach(() => {
   container = document.createElement('div'); document.body.append(container); root = createRoot(container)
   calls = []
   // routes: órdenes ya generadas por fecha; pending: las que generaría el back; route: la de Buenos Aires.
-  Object.assign(fake, { networkDown: false, routes: {}, pending: [], generateError: null, route: buenosAiresRoute(), arrivalError: null, myRouteDown: false })
+  Object.assign(fake, { networkDown: false, routes: {}, pending: [], generateError: null, route: buenosAiresRoute(), arrivalError: null, myRouteDown: false, audit: [] })
   mock.timers.enable({ apis: ['Date'], now: MONDAY_9 })
   api.defaults.adapter = async (config) => {
     calls.push({ url: config.url, method: config.method, params: config.params, data: config.data && JSON.parse(config.data) })
@@ -109,6 +109,7 @@ beforeEach(() => {
       if (fake.arrivalError) throw failure(config, 500, fake.arrivalError)
       return ok(config, arrive(config, fake.route))
     }
+    if (url.startsWith('/audit/')) return ok(config, fake.audit)
     throw new Error(`Petición inesperada ${config.method} ${url}`)
   }
 })

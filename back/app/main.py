@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from app.api.routes.admin_users import router as admin_users_router
 from app.api.routes.appointments import router as appointment_router
+from app.api.routes.audit import router as audit_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.bioinformatics import router as bioinformatics_router
 from app.api.routes.chatbot import router as chatbot_router
@@ -41,6 +42,7 @@ app.include_router(bioinformatics_router)
 app.include_router(notifications_router)
 app.include_router(chatbot_router)
 app.include_router(appointment_router)
+app.include_router(audit_router)
 app.include_router(transport_router)
 app.include_router(sample_set_router)
 app.include_router(shipment_router)

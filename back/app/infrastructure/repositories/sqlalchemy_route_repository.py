@@ -45,11 +45,11 @@ class SQLAlchemyRouteRepository:
         values = select(literal(day, Date), literal(province_id, Integer), literal(transporter_id, Integer),
                         literal(DailyRouteStatus.PENDING.value, String), literal(datetime.now(UTC), UTCDateTime)
                         ).where(~select(DailyRouteModel.id).where(*same_route).exists())
-        result = self.session.execute(insert(DailyRouteModel).from_select(
-            ["date", "province_id", "transporter_id", "status", "created_at"], values))
-        if result.rowcount == 0:
+        # RETURNING: la auditoría lo exige para saber qué fila entró (decisión 021).
+        route_id = self.session.scalar(insert(DailyRouteModel).from_select(
+            ["date", "province_id", "transporter_id", "status", "created_at"], values).returning(DailyRouteModel.id))
+        if route_id is None:
             raise RouteAlreadyExists()
-        route_id = self.session.scalar(select(DailyRouteModel.id).where(*same_route))
         # Un centro repetido o inexistente es IntegrityError y aborta el pedido entero, sin confirmar nada.
         self.session.add_all(RouteStopModel(route_id=route_id, center_id=center_id, sequence=sequence)
                              for sequence, center_id in enumerate(center_ids, start=1))

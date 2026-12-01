@@ -6,6 +6,7 @@ import { errorMessage } from '../../../services/api.js'
 import { getStudyTracking } from './api.js'
 import { STAGES, stageTitle } from './etapas.js'
 import { dateLabel } from './fecha.js'
+import LineaDeTiempo from '../historial/LineaDeTiempo.jsx'
 import './turnos.css'
 
 // Motivo del último descarte: el que cargó bioinformática (siempre lo exige) o, si no hay, la muestra
@@ -31,6 +32,10 @@ export default function Seguimiento({ session }) {
 
   const current = STAGES.findIndex(([key]) => key === tracking?.stage)
   const history = tracking?.samples.filter((sample) => sample.status === 'discarded') ?? []
+  // Fecha de cada etapa de la muestra vigente (el back la arma desde su historial). Las etapas del estudio
+  // (datos recibidos, análisis, resultado) no tienen fecha todavía: `studies` no se audita (decisión 021).
+  const stageDates = STAGES.filter(([key]) => tracking?.stage_dates?.[key])
+    .map(([key, title]) => ({ at: tracking.stage_dates[key], title }))
   return <ClinicalLayout session={session} pageLabel="Seguimiento"><section className="turnos-page turnos-patient">
     <header className="turnos-heading"><span>SEGUIMIENTO DEL ESTUDIO</span><h1><Activity aria-hidden="true" />Seguimiento</h1>
       <p>En qué etapa está tu estudio y tu muestra.</p></header>
@@ -57,5 +62,7 @@ export default function Seguimiento({ session }) {
             </li>)}</ul>
           </section>}
         </article>}
+    {tracking && !tracking.requires_new_extraction && <LineaDeTiempo title="Fechas de tu muestra" items={stageDates}
+      empty="Todavía no hay fechas: la primera es cuando el centro toma tu muestra." />}
   </section></ClinicalLayout>
 }

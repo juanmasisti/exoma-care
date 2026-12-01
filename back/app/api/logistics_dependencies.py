@@ -1,9 +1,32 @@
-"""Roles compartidos de transporte (T04), lotes (T05) y envío (T06)."""
+"""Roles de logística (turnos, extracción, transporte, lotes y envío) que además dejan el autor de la auditoría."""
+from fastapi import Depends
+from sqlalchemy.orm import Session
+
 from app.api.catalog_dependencies import require_roles
+from app.api.dependencies import get_database_session
 from app.domain.entities.roles import UserRole
+from app.domain.entities.user import AuthenticatedUser
+from app.infrastructure.database.audit_models import ACTOR_KEY
+from app.infrastructure.database.models import Usuario
+
+
+def audited_roles(*roles: UserRole):
+    """Como `require_roles`, y carga quién hace el pedido en la sesión para el registro de auditoría.
+
+    En la sesión y no en un contextvar: las dependencias sync corren en el threadpool con una copia del
+    contexto, así que un contextvar cargado acá no llegaría al endpoint. La sesión es la misma en todo el pedido.
+    """
+    def authorize(user: AuthenticatedUser = Depends(require_roles(*roles)),
+                  session: Session = Depends(get_database_session)) -> AuthenticatedUser:
+        account = session.get(Usuario, user.id)  # ya está en la sesión: lo cargó get_current_user
+        session.info[ACTOR_KEY] = (user.id, f"{account.first_name} {account.last_name}")
+        return user
+    return authorize
+
 
 # PROVISORIO (decisión 016, antes 009): el administrativo hace de transportista hasta que exista el rol
 # transporter (Camila, EC-03). Cuando exista, se cambia esta línea y TRANSPORT_ROLES del front.
 TRANSPORT_ROLES = (UserRole.LAB_ADMINISTRATOR,)
-transporter = require_roles(*TRANSPORT_ROLES)
-lab_administrator = require_roles(UserRole.LAB_ADMINISTRATOR)
+transporter = audited_roles(*TRANSPORT_ROLES)
+lab_administrator = audited_roles(UserRole.LAB_ADMINISTRATOR)
+patient = audited_roles(UserRole.PATIENT)

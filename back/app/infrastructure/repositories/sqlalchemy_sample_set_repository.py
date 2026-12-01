@@ -68,8 +68,10 @@ class SQLAlchemySampleSetRepository:
                .where(assembling, ~slot_taken, ~sample_taken))
         # Una muestra inexistente sigue dando IntegrityError (clave foránea): no es un choque de lugar.
         columns = ["sample_set_id", "sample_id", "slot"]
-        result = self.session.execute(insert(SampleSetItemModel).from_select(columns, row))
-        if result.rowcount == 1:
+        # RETURNING: la auditoría lo exige para saber qué fila entró (decisión 021).
+        inserted = self.session.scalar(insert(SampleSetItemModel).from_select(columns, row)
+                                       .returning(SampleSetItemModel.id))
+        if inserted is not None:
             return
         if not self.session.scalar(select(assembling)):
             raise SetNotAssembling()

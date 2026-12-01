@@ -40,7 +40,7 @@ beforeEach(async () => {
   container = document.createElement('div'); document.body.append(container)
   root = (await import('react-dom/client')).createRoot(container)
   calls = []
-  Object.assign(fake, { networkDown: false, sets: { assembling: [assemblingSet], closed: [urgentSet] }, detail: { 3: urgentDetail, 5: emptyDetail } })
+  Object.assign(fake, { networkDown: false, sets: { assembling: [assemblingSet], closed: [urgentSet] }, detail: { 3: urgentDetail, 5: emptyDetail }, audit: [], auditDown: false })
   api.defaults.adapter = async (config) => {
     calls.push({ url: config.url, params: config.params })
     if (fake.networkDown) throw new AxiosError('Network Error', 'ERR_NETWORK', config)
@@ -49,6 +49,10 @@ beforeEach(async () => {
     else if (config.url.startsWith('/sample-sets/')) {
       data = fake.detail[config.url.split('/').at(-1)]
       if (!data) throw failure(config, 404, 'El lote no existe.')
+    }
+    else if (config.url.startsWith('/audit/')) {
+      if (fake.auditDown) throw failure(config, 500, 'Error del servidor.')
+      data = fake.audit
     }
     else throw new Error(`Petición inesperada ${config.method} ${config.url}`)
     return { data, status: 200, statusText: 'OK', headers: {}, config }
