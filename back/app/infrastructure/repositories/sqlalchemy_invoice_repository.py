@@ -1,5 +1,6 @@
 from sqlalchemy import select, update
 from app.infrastructure.database.invoice_models import InvoiceModel
+from app.infrastructure.database.study_models import FinancialOperationModel
 
 #Un repositorio es una clase que se encarga de manejar la persistencia de los datos de un modelo en la base de datos. 
 #En este caso, el repositorio maneja los datos de las facturas (InvoiceModel) y proporciona métodos para interactuar con la base de datos.
@@ -18,6 +19,11 @@ class SqlAlchemyInvoiceRepository:
             select(InvoiceModel).where(InvoiceModel.study_id == study_id)
             .order_by(InvoiceModel.id.desc())
             .limit(1)
+        )
+
+    def payment_method(self, operation_id):
+        return self.session.scalar(
+            select(FinancialOperationModel.method).where(FinancialOperationModel.id == operation_id)
         )
 
     def claim_retry(self, invoice_id):

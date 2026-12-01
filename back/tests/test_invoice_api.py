@@ -52,8 +52,24 @@ def test_owner_sees_invoice_and_downloads_pdf(client):
     assert (invoice['status'], invoice['numero'], invoice['cae']) == ('emitida', 16739, '86481115343268')
     pdf = c.get(url + '/pdf', headers={'user': 'patient'})
     assert pdf.status_code == 200 and pdf.headers['content-type'] == 'application/pdf'
-    assert pdf.content.startswith(b'%PDF')
+    assert pdf.content == b'%PDF-afip-sdk'
     assert c.post(url + '/reintentar', headers={'user': 'admin'}).status_code == 409
+
+
+def test_pdf_falls_back_when_afip_sdk_fails(client):
+    c, service, study_id, issuer, url = client
+    pay_cash(service, study_id)
+    issuer.pdf_bytes = None
+    pdf = c.get(url + '/pdf', headers={'user': 'patient'})
+    assert pdf.status_code == 200 and pdf.content.startswith(b'%PDF') and pdf.content != b'%PDF-afip-sdk'
+
+
+def test_pdf_falls_back_without_billing_configured(client):
+    c, service, study_id, issuer, url = client
+    pay_cash(service, study_id)
+    service.invoices = None
+    pdf = c.get(url + '/pdf', headers={'user': 'patient'})
+    assert pdf.status_code == 200 and pdf.content.startswith(b'%PDF') and pdf.content != b'%PDF-afip-sdk'
 
 
 def test_admin_retries_failed_invoice(client):

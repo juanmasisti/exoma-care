@@ -34,6 +34,14 @@ las facturas no tienen validez fiscal.
   fecha anterior al último del punto de venta (en dev el CUIT de prueba es compartido) y un vencimiento
   anterior a `CbteFch`. Así, un reintento al día siguiente no vuelve a fallar por la fecha.
 
+- **PDF con la plantilla `invoice-c` de Afip SDK** (`createPDF` de afip.py): se pide al descargar, se baja
+  el archivo del link (vence a las 24 h, no se guarda) y se devuelven esos bytes. Si Afip SDK falla o no hay
+  facturación configurada, se devuelve el PDF simple de fpdf2: la descarga no se rompe. Emisor con datos
+  ficticios de demo en `config.py`; condición de venta "Contado" (efectivo) u "Otra" (Mercado Pago); período
+  facturado = día del pago y vencimiento = día de emisión, igual que lo mandado a ARCA.
+  El período sale de `invoices.created_at`, que se crea milisegundos después del pago: solo difiere de
+  lo enviado a ARCA si el pago se confirma justo antes de medianoche.
+
 ## Riesgos y pendientes
 
 - **Duplicado al reintentar**: `createNextVoucher` toma el próximo número. Si ARCA autorizó la factura pero no
