@@ -10,7 +10,7 @@ from sqlalchemy import MetaData, create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from app.infrastructure.database.session import Base
-from app.infrastructure.database import models, catalog_models, patient_clinical_models, family_models, logistics_models, study_models, audit_models  # noqa: F401
+from app.infrastructure.database import models, catalog_models, patient_clinical_models, family_models, logistics_models, study_models, audit_models, invoice_models  # noqa: F401
 from app.infrastructure.database.reconcile_legacy_bioinformatics_revision import (
     LOGISTICS_TABLES,
     TRANSPORT_TABLES,
@@ -152,6 +152,8 @@ def test_legacy_bioinformatics_database_can_be_reconciled_without_losing_schema(
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0013"
         assert LOGISTICS_TABLES.issubset(inspect(connection).get_table_names())
+        # Una base 0011 no tiene tablas posteriores a 0013, como invoices (0023)
+        assert "invoices" not in inspect(connection).get_table_names()
         assert not reconcile_legacy_bioinformatics_revision(connection)
     engine.dispose()
 
@@ -218,7 +220,7 @@ def test_migration_history_has_one_unique_head_after_logistics_and_family_integr
     from alembic.script import ScriptDirectory
     config=Config(str(Path(__file__).resolve().parents[1]/"alembic.ini"))
     scripts=ScriptDirectory.from_config(config)
-    assert scripts.get_heads()==["0022"]
+    assert scripts.get_heads()==["0023"]
     assert scripts.get_revision("0004").path.endswith("0004_extraction_centers.py")
     assert scripts.get_revision("0005").down_revision=="0004"
     assert scripts.get_revision("0006").down_revision=="0005"
@@ -240,3 +242,5 @@ def test_migration_history_has_one_unique_head_after_logistics_and_family_integr
     assert scripts.get_revision("0021").down_revision=="0020"
     assert scripts.get_revision("0022").path.endswith("0022_audit_log.py")
     assert scripts.get_revision("0022").down_revision=="0021"
+    assert scripts.get_revision("0023").path.endswith("0023_invoices.py")
+    assert scripts.get_revision("0023").down_revision=="0022"
