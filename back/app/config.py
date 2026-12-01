@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     afip_access_token: SecretStr | None = None
     afip_cuit: int = 20409378472  #cuit de desarrollo, no de producción
     afip_punto_venta: int = 1
-    afip_enviroment: str = "dev"        
+    afip_environment: str = "dev"        
 
     database_url: str = "sqlite:///./exoma_care.db"
     jwt_secret_key: SecretStr | None = None
