@@ -3,6 +3,7 @@ import logging
 from datetime import UTC, datetime
 from app.domain.entities.invoice import DatosFactura
 from app.domain.entities.logistics import TIMEZONE
+from app.domain.entities.payment import PaymentConflict
 from app.use_cases.payment_checkout import utc
 from app.infrastructure.database.invoice_models import InvoiceModel
 from app.infrastructure.external_services.errors import ExternalServiceError
@@ -54,3 +55,10 @@ class EmitirFactura:
         self.invoices.commit()
         return factura
 
+    async def reintentar(self, factura):
+        if factura.status != "error" or not self.invoices.claim_retry(factura.id):
+            raise PaymentConflict("Solo se reintenta una factura que quedó en error.")
+        # La fecha del servicio es la del pago: la factura se creó en el mismo momento.
+        return await self.por_pago(study_id=factura.study_id, patient_id=factura.patient_id,
+                                   operation_id=factura.operation_id, ars_cents=factura.amount_ars_cents,
+                                   pagado_el=factura.created_at)

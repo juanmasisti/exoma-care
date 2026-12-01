@@ -15,7 +15,7 @@ class InvoiceModel(Base):
     study_id: Mapped[int] = mapped_column(ForeignKey("studies.id"), index=True)
     patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
     operation_id: Mapped[int] = mapped_column(ForeignKey("financial_operations.id"))
-    status: Mapped[str] = mapped_column(String(20))           # "emitida" | "error"
+    status: Mapped[str] = mapped_column(String(20))           # "pendiente" | "emitida" | "error"
     amount_ars_cents: Mapped[int] = mapped_column(BigInteger)
 
     # Datos que devuelve ARCA: nulos mientras la factura no se emite

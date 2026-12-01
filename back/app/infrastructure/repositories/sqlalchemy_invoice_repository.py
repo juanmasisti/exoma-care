@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import select, update
 from app.infrastructure.database.invoice_models import InvoiceModel
 
 #Un repositorio es una clase que se encarga de manejar la persistencia de los datos de un modelo en la base de datos. 
@@ -19,6 +19,16 @@ class SqlAlchemyInvoiceRepository:
             .order_by(InvoiceModel.id.desc())
             .limit(1)
         )
+
+    def claim_retry(self, invoice_id):
+        # Un UPDATE condicional es atómico en SQLite: si dos piden reintentar a la vez, solo uno lo logra.
+        result = self.session.execute(
+            update(InvoiceModel)
+            .where(InvoiceModel.id == invoice_id, InvoiceModel.status == "error")
+            .values(status="pendiente")
+        )
+        self.session.commit()
+        return result.rowcount == 1
 
     def add(self, invoice):
         self.session.add(invoice)

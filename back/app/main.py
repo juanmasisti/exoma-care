@@ -26,6 +26,7 @@ from app.api.routes.transport import router as transport_router
 
 from app.api.routes.payments import router as payment_router
 from app.api.routes.payment_webhooks import router as payment_webhook_router
+from app.api.routes.invoices import router as invoice_router
 
 app = FastAPI(title="EXOMA CARE API")
 
@@ -55,3 +56,4 @@ app.include_router(demo_router)
 
 app.include_router(payment_router)
 app.include_router(payment_webhook_router)
+app.include_router(invoice_router)

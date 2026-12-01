@@ -16,6 +16,9 @@ class InvoiceRepository(Protocol):
     def for_study(self, study_id: int) -> Any:
         ... # ¿ya hay factura para este estudio?
 
+    def claim_retry(self, invoice_id: int) -> bool:
+        ... # pasa la factura de error a pendiente; False si otro ya la tomó
+
     def add(self, invoice:Any) -> None:
         ... # agrega una nueva factura a la base de datos
 
