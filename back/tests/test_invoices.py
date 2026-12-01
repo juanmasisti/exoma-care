@@ -87,6 +87,18 @@ def test_service_date_uses_argentina_time(billed):
     assert invoices(session)[0].status == "emitida"
 
 
+def test_issue_date_is_today_in_argentina(billed, monkeypatch):
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            # 01:00 UTC del 3/12 es todavía 2/12 en Argentina.
+            return datetime(2026, 12, 3, 1, 0, tzinfo=UTC).astimezone(tz)
+    monkeypatch.setattr("app.use_cases.invoices.datetime", FixedClock)
+    service, study_id, issuer, session = billed
+    pay_cash(service, study_id)
+    assert issuer.sent[0].fecha_emision == date(2026, 12, 2)
+
+
 def test_naive_date_from_sqlite_is_read_as_utc(billed):
     service, study_id, issuer, session = billed
     issuer.fail = True

@@ -32,7 +32,8 @@ class AfipSdkInvoiceIssuer:
 
     def _emitir(self, datos: DatosFactura) -> FacturaEmitida:
         importe = datos.importe_ars_cents / 100
-        fecha = yyyymmdd(datos.fecha_servicio)
+        servicio = yyyymmdd(datos.fecha_servicio)
+        emision = yyyymmdd(datos.fecha_emision)
         data = {
             "CantReg": 1,
             "PtoVta": self.punto_venta,
@@ -40,10 +41,10 @@ class AfipSdkInvoiceIssuer:
             "Concepto": SERVICIOS,
             "DocTipo": DNI,
             "DocNro": int(datos.dni),
-            "CbteFch": fecha,
-            "FchServDesde": fecha,  # obligatorias cuando el concepto es servicios
-            "FchServHasta": fecha,
-            "FchVtoPago": fecha,
+            "CbteFch": emision,
+            "FchServDesde": servicio,  # obligatorias cuando el concepto es servicios
+            "FchServHasta": servicio,
+            "FchVtoPago": emision,  # ARCA no acepta un vencimiento anterior a CbteFch
             "ImpTotal": importe,
             "ImpTotConc": 0,
             "ImpNeto": importe,  # en Factura C, neto = total

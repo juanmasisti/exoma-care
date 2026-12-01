@@ -7,7 +7,8 @@ from app.infrastructure.external_services.arca_client import AfipSdkInvoiceIssue
 from app.infrastructure.external_services.errors import ExternalServiceError
 
 TOKEN = "token-demo-que-no-debe-aparecer"
-DATOS = DatosFactura(dni="45000001", importe_ars_cents=123456, fecha_servicio=date(2026, 12, 1))
+DATOS = DatosFactura(dni="45000001", importe_ars_cents=123456, fecha_servicio=date(2026, 12, 1),
+                     fecha_emision=date(2026, 12, 3))
 
 
 def issuer_with(create_next_voucher):
@@ -26,7 +27,8 @@ def test_builds_voucher_from_invoice_data():
     assert data["DocTipo"] == 96 and data["DocNro"] == 45000001
     assert data["ImpTotal"] == data["ImpNeto"] == 1234.56
     assert data["ImpIVA"] == data["ImpTotConc"] == data["ImpOpEx"] == data["ImpTrib"] == 0
-    assert data["CbteFch"] == data["FchServDesde"] == data["FchServHasta"] == data["FchVtoPago"] == 20261201
+    assert data["FchServDesde"] == data["FchServHasta"] == 20261201
+    assert data["CbteFch"] == data["FchVtoPago"] == 20261203
     assert data["MonId"] == "PES" and data["MonCotiz"] == 1
     assert data["CondicionIVAReceptorId"] == 5
 

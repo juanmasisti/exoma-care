@@ -38,7 +38,8 @@ class EmitirFactura:
         
         try:
             emitida = await self.issuer.emitir(DatosFactura(dni=dni, importe_ars_cents=ars_cents,
-                                                            fecha_servicio=utc(pagado_el).astimezone(TIMEZONE).date()))
+                                                            fecha_servicio=utc(pagado_el).astimezone(TIMEZONE).date(),
+                                                            fecha_emision=datetime.now(TIMEZONE).date()))
         # ValueError: un DNI que no es número; el pago ya está guardado, la factura queda en error para reintentar.
         except (ExternalServiceError, ValueError) as exc:
             factura.status, factura.error = "error", str(exc)[:300]

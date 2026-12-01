@@ -10,6 +10,8 @@ class DatosFactura:
     dni: str
     importe_ars_cents: int
     fecha_servicio: date
+    # Día en que se emite: ARCA no acepta un comprobante con fecha anterior al último emitido.
+    fecha_emision: date
     # TODO: hace falta algo más? Como el codigo de estudio para mostrarlo?
 
 
