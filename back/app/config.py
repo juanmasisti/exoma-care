@@ -29,7 +29,13 @@ class Settings(BaseSettings):
     afip_access_token: SecretStr | None = None
     afip_cuit: int = 20409378472  #cuit de desarrollo, no de producción
     afip_punto_venta: int = 1
-    afip_environment: str = "dev"        
+    afip_environment: str = "dev"
+    # Emisor que imprime el PDF de la factura. Datos ficticios de demo.
+    invoice_issuer_name: str = "Exoma Care (DEMO)"
+    invoice_issuer_address: str = "Calle 62 N° 555, La Plata"
+    invoice_issuer_iva_condition: str = "Responsable Monotributo"
+    invoice_issuer_gross_income: str = "901-000000-0 (DEMO)"
+    invoice_issuer_activity_start: str = "01/03/2024"
 
     database_url: str = "sqlite:///./exoma_care.db"
     jwt_secret_key: SecretStr | None = None

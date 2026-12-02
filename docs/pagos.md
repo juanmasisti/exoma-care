@@ -164,8 +164,10 @@ Contrato en /docs, etiqueta facturas. Prefijo /api/solicitudes-estudio/{id}/fact
 | Método | Ruta | Función |
 |---|---|---|
 | GET | raíz del prefijo | Estado, número, CAE, vencimiento e importe; paciente dueño o administrativo |
-| GET | /pdf | PDF de la factura emitida; mismos permisos |
+| GET | /pdf | PDF de la factura emitida con la plantilla `invoice-c` de Afip SDK; mismos permisos. Si Afip SDK falla o la facturación no está configurada, devuelve un PDF simple |
 | POST | /reintentar | Vuelve a emitir una factura en `error`; solo administrativo |
+
+Los datos del emisor que imprime el PDF son de demo y se cambian con `INVOICE_ISSUER_NAME`, `INVOICE_ISSUER_ADDRESS`, `INVOICE_ISSUER_IVA_CONDITION`, `INVOICE_ISSUER_GROSS_INCOME` e `INVOICE_ISSUER_ACTIVITY_START`.
 
 Errores: 401 sin sesión, 403 sin permiso, 404 estudio inexistente o sin factura, 409 factura no emitida (PDF) o que no está en `error` (reintento) y 503 facturación no configurada (solo en el reintento: ver la factura y su PDF funciona igual).
 

@@ -5,6 +5,7 @@ from test_study_request_repository import engine, session, repo, PATIENT, ADMIN
 from app.domain.entities.invoice import FacturaEmitida
 from app.infrastructure.database.invoice_models import InvoiceModel
 from app.infrastructure.external_services.errors import ExternalServiceError
+from app.infrastructure.invoice_pdf import pesos
 from app.infrastructure.repositories.sqlalchemy_invoice_repository import SqlAlchemyInvoiceRepository
 from app.infrastructure.repositories.sqlalchemy_patient_repository import SQLAlchemyPatientRepository
 from app.use_cases.invoices import EmitirFactura
@@ -13,6 +14,12 @@ from app.use_cases.invoices import EmitirFactura
 class FakeIssuer:
     def __init__(self, fail=False):
         self.fail, self.sent = fail, []
+        self.pdf_bytes = b"%PDF-afip-sdk"  # None: Afip SDK falla
+
+    async def pdf(self, data):
+        if self.pdf_bytes is None:
+            raise ExternalServiceError("Afip SDK", "No se pudo generar el PDF de la factura.", 502)
+        return self.pdf_bytes
 
     async def emitir(self, datos):
         self.sent.append(datos)
@@ -132,3 +139,8 @@ def test_unexpected_invoice_error_keeps_payment_confirmed(billed, repo):
     issuer.emitir = broken
     assert pay_cash(service, study_id)['status'] == 'confirmado'
     assert repo.get_study(study_id).status == 'pagado'
+
+
+@pytest.mark.parametrize("cents,text", [(50000000, "$ 500.000,00"), (123456789, "$ 1.234.567,89"), (5, "$ 0,05")])
+def test_amount_uses_thousands_separator(cents, text):
+    assert pesos(cents) == text
