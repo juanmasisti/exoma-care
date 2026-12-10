@@ -1,4 +1,9 @@
+from app.domain.entities.indicators import Filtros
 from app.domain.interfaces.indicators_repository import IndicatorsRepository
+
+
+def porcentaje(parte, total) -> float:
+    return round(100 * parte / total, 1) if total else 0.0
 
 
 class IndicatorsService:
@@ -8,9 +13,18 @@ class IndicatorsService:
     def estado(self):
         return self.repository.ultima_corrida()
 
-    def remuestreo_por_centro(self):
-        filas = self.repository.muestras_por_centro()
+    def provincias(self):
+        return self.repository.provincias()
+
+    def resumen(self, filtros: Filtros):
+        """Los números grandes de arriba. Cada área suma los suyos."""
+        centros = self.repository.muestras_por_centro(filtros)
+        muestras = sum(c["total"] for c in centros)
+        return {"muestras": muestras, "tasa_remuestreo": porcentaje(sum(c["descartadas"] for c in centros), muestras)}
+
+    def remuestreo_por_centro(self, filtros: Filtros):
+        filas = self.repository.muestras_por_centro(filtros)
         for fila in filas:
-            fila["porcentaje"] = round(100 * fila["descartadas"] / fila["total"], 1)
+            fila["porcentaje"] = porcentaje(fila["descartadas"], fila["total"])
         # El centro con más remuestreo arriba: es lo que el gerente quiere ver primero.
         return sorted(filas, key=lambda fila: fila["porcentaje"], reverse=True)

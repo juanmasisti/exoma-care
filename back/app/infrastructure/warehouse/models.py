@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.warehouse.session import WarehouseBase
@@ -51,3 +51,18 @@ class FactMuestraModel(WarehouseBase):
     estado: Mapped[str] = mapped_column(String(30))
     descartada: Mapped[bool] = mapped_column(Boolean)
     volumen_ml: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+
+
+class FactEstadoModel(WarehouseBase):
+    """Una fila por cada estado por el que pasó una muestra o un estudio."""
+    __tablename__ = "fact_estado"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entidad: Mapped[str] = mapped_column(String(10))  # muestra o estudio
+    entidad_origen_id: Mapped[int] = mapped_column(Integer)
+    estado: Mapped[str] = mapped_column(String(40))
+    fecha_id: Mapped[int] = mapped_column(ForeignKey("dim_fecha.id"))  # día en que entró al estado
+    centro_id: Mapped[int | None] = mapped_column(ForeignKey("dim_centro.id"))
+    entrada: Mapped[datetime] = mapped_column(DateTime)
+    salida: Mapped[datetime | None] = mapped_column(DateTime)  # None: sigue en ese estado
+    horas: Mapped[float | None] = mapped_column(Float)
