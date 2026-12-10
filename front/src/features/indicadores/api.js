@@ -1,4 +1,12 @@
 import { api } from '../../services/api.js'
 
+// Los filtros vacíos no viajan: así el back los toma como "sin filtro".
+function params(filtros = {}) {
+  return Object.fromEntries(Object.entries(filtros).filter(([, valor]) => valor))
+}
+
+export async function getIndicador(nombre, filtros) {
+  return (await api.get(`/indicadores/${nombre}`, { params: params(filtros) })).data
+}
 export async function getEstado() { return (await api.get('/indicadores/estado')).data }
-export async function getRemuestreoPorCentro() { return (await api.get('/indicadores/remuestreo-por-centro')).data }
+export async function getProvincias() { return (await api.get('/indicadores/provincias')).data }

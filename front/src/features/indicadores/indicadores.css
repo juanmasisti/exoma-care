@@ -1,0 +1,7 @@
+.ind-filtros { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 20px; }
+.ind-filtros > div { min-width: 170px; }
+.ind-tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 20px; }
+.ind-tarjeta span { display: block; color: #64748b; font-size: 12px; }
+.ind-tarjeta strong { display: block; font-size: 28px; margin-top: 6px; }
+.ind-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 20px; }
+.ind-descripcion { color: #64748b; font-size: 12px; margin: -8px 0 16px; }
