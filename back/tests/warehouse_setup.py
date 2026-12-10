@@ -1,0 +1,102 @@
+"""Lo que comparten los tests del warehouse: una base operativa de juguete y el cliente HTTP."""
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
+
+from app.api.dependencies import get_database_session
+from app.infrastructure.database.models import Usuario
+from app.infrastructure.database.security import hash_password
+from app.infrastructure.database.session import Base
+from app.infrastructure.warehouse.session import get_warehouse_session
+from app.main import app
+from etl.__main__ import correr_etl
+
+# Solo las columnas que lee el ETL: staging copia lo que encuentra.
+ESQUEMA = [
+    "CREATE TABLE provinces (id INTEGER PRIMARY KEY, name TEXT)",
+    "CREATE TABLE extraction_centers (id INTEGER PRIMARY KEY, name TEXT, city TEXT, province_id INTEGER)",
+    "CREATE TABLE appointments (id INTEGER PRIMARY KEY, center_id INTEGER, starts_at DATETIME, status TEXT, "
+    "created_at DATETIME)",
+    "CREATE TABLE extraction_notices (id INTEGER PRIMARY KEY, received_at DATETIME)",
+    "CREATE TABLE samples (id INTEGER PRIMARY KEY, study_id INTEGER, appointment_id INTEGER, "
+    "extraction_notice_id INTEGER, volume_ml NUMERIC(5,2), status TEXT, is_current BOOLEAN)",
+    "CREATE TABLE sample_events (id INTEGER PRIMARY KEY, sample_id INTEGER, to_status TEXT, at DATETIME)",
+    "CREATE TABLE sample_sets (id INTEGER PRIMARY KEY, status TEXT, is_urgent BOOLEAN, created_at DATETIME, "
+    "closed_at DATETIME)",
+    "CREATE TABLE sample_set_items (id INTEGER PRIMARY KEY, sample_set_id INTEGER, sample_id INTEGER)",
+]
+
+DATOS = [
+    "INSERT INTO provinces VALUES (1, 'Buenos Aires'), (2, 'Córdoba')",
+    "INSERT INTO extraction_centers VALUES (1, 'Centro Norte', 'La Plata', 1), (2, 'Centro Sur', 'Córdoba', 2)",
+    "INSERT INTO appointments VALUES "
+    "(1, 1, '2026-12-09 13:00:00', 'attended', '2026-12-01 12:00:00'), "
+    "(2, 1, '2026-12-09 14:00:00', 'attended', '2026-12-01 12:00:00'), "
+    "(3, 2, '2026-12-10 13:00:00', 'attended', '2026-12-01 12:00:00'), "
+    "(4, 2, '2026-12-11 13:00:00', 'absent', '2026-12-01 12:00:00'), "
+    "(5, 2, '2026-12-12 13:00:00', 'cancelled', '2026-12-01 12:00:00')",
+    # 02:00 UTC del 9 es todavía el 8 en Argentina.
+    "INSERT INTO extraction_notices VALUES (1, '2026-12-09 02:00:00'), (2, '2026-12-09 15:00:00'), "
+    "(3, '2026-12-10 15:00:00')",
+    "INSERT INTO samples VALUES (1, 1, 1, 1, 1.5, 'discarded', 0), (2, 1, 2, 2, 4, 'received', 1), "
+    "(3, 2, 3, 3, 4, 'ready_for_pickup', 1)",
+    # Muestra 2: 12 h esperando retiro y 6 h de viaje. El retiro es a las 00:00 del 10 en Argentina.
+    "INSERT INTO sample_events VALUES (1, 1, 'discarded', '2026-12-09 02:00:00'), "
+    "(2, 2, 'ready_for_pickup', '2026-12-09 15:00:00'), (3, 2, 'with_transporter', '2026-12-10 03:00:00'), "
+    "(4, 2, 'received', '2026-12-10 09:00:00'), (5, 3, 'ready_for_pickup', '2026-12-10 15:00:00')",
+    "INSERT INTO sample_sets VALUES (1, 'closed', 0, '2026-12-01 12:00:00', '2026-12-04 00:00:00')",
+    "INSERT INTO sample_set_items VALUES (1, 1, 2), (2, 1, 3)",
+]
+
+
+def crear_origen(ruta):
+    with create_engine(f"sqlite:///{ruta}").begin() as conn:
+        for sql in ESQUEMA + DATOS:
+            conn.execute(text(sql))
+    return create_engine(f"sqlite:///file:{ruta}?mode=ro&uri=true")
+
+
+@pytest.fixture
+def origen(tmp_path):
+    return crear_origen(tmp_path / "operativa.db")
+
+
+@pytest.fixture
+def destino(tmp_path):
+    return create_engine(f"sqlite:///{tmp_path / 'warehouse.db'}")
+
+
+@pytest.fixture
+def http(tmp_path, monkeypatch, origen, destino):
+    monkeypatch.setenv("JWT_SECRET_KEY", "warehouse-test-secret-at-least-32-bytes")
+    usuarios = create_engine(f"sqlite:///{tmp_path / 'usuarios.db'}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(usuarios)
+    with Session(usuarios) as session:
+        for identifier, role in enumerate(["medical_manager", "patient", "super_admin"], 1):
+            session.add(Usuario(id=identifier, username=f"demo{identifier}", role=role, first_name="Demo",
+                                last_name="Prueba", phone="000", email=f"demo{identifier}@example.test",
+                                password_hash=hash_password("warehouse-test-password")))
+        session.commit()
+    correr_etl(origen, destino)
+
+    def operativa():
+        with Session(usuarios) as session:
+            yield session
+
+    def warehouse():
+        with Session(destino) as session:
+            yield session
+    app.dependency_overrides[get_database_session] = operativa
+    app.dependency_overrides[get_warehouse_session] = warehouse
+    try:
+        with TestClient(app) as client:
+            yield client
+    finally:
+        app.dependency_overrides.clear()
+
+
+def login(http, identifier):
+    result = http.post("/api/auth/login", json={"email": f"demo{identifier}@example.test",
+                                                "password": "warehouse-test-password"})
+    return {"Authorization": "Bearer " + result.json()["access_token"]}

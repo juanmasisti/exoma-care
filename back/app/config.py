@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     invoice_issuer_activity_start: str = "01/03/2024"
 
     database_url: str = "sqlite:///./exoma_care.db"
+    # Base aparte para el data warehouse: la operativa nunca se toca.
+    warehouse_database_url: str = "sqlite:///./warehouse.db"
     jwt_secret_key: SecretStr | None = None
     apigen_base_url: str | None = Field(
         default=None,
