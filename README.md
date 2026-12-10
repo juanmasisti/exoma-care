@@ -1,79 +1,73 @@
-
 # Exoma Care
 
 **Sistema de gestión de estudios de exoma clínico**
 
-Proyecto académico de la materia Taller de Tecnologías de Producción de Software orientado al análisis, diseño y desarrollo de una solución para gestionar el circuito de estudios de exoma clínico.
+Proyecto académico de Taller de Tecnologías de Producción de Software. Integra la gestión clínica, económica y logística de estudios genéticos, desde la ficha del paciente hasta la consulta de resultados. El diseño parte del relevamiento con el Product Owner, el glosario LEL y los escenarios del dominio.
 
-## Descripción
+## Funcionalidades
 
-Exoma Care busca representar el flujo de trabajo asociado a un estudio de exoma clínico, desde el registro del paciente y la solicitud médica hasta el seguimiento del estudio y la consulta de sus resultados.
+- Pacientes, historia clínica, validación de sospechas, dictado y antecedentes familiares con familiograma.
+- Solicitudes de estudios, selección de genes, presupuestos y reanálisis.
+- Cupones, cobertura de obra social, pagos con Mercado Pago o efectivo y facturación electrónica en modo desarrollo.
+- Turnos de extracción, seguimiento de muestras, transporte, lotes, envíos e historial logístico.
+- Registro de análisis bioinformáticos, consulta de resultados y notificaciones.
+- Chatbot informativo para pacientes.
 
-El diseño de la solución se elaboró a partir del relevamiento con el Product Owner, el análisis del dominio, el glosario Léxico Extendido del Lenguaje (LEL) y los escenarios del dominio.
+Las integraciones incluyen SNOMED, CDSS, Apigen, familiograma, GenLab, cupones, obras sociales, notificaciones, recorridos, FedEx, Mercado Pago y Afip SDK. Su disponibilidad requiere la configuración correspondiente; la autorización del Ministerio se simula y la facturación de desarrollo no tiene validez fiscal.
 
-## Objetivos
+## Perfiles
 
-- Modelar los requerimientos y las reglas de negocio del dominio.
-- Facilitar la gestión de pacientes y solicitudes de estudios.
-- Representar los procesos vinculados con la información genética, el seguimiento de los estudios y sus resultados.
-- Desarrollar una solución coherente con los requerimientos relevados.
+Médico tratante, paciente, administrativo del laboratorio, bioinformático, gerente médico y superadministrador. El flujo de transporte utiliza actualmente el perfil administrativo.
 
-## Perfiles contemplados
+## Tecnologías y arquitectura
 
-Según el alcance definido para el sistema, se consideran perfiles como:
+| Área | Tecnologías |
+| --- | --- |
+| Frontend | React, Vite, React Router y Axios |
+| Backend | Python, FastAPI, Uvicorn y Pydantic |
+| Persistencia | SQLite, SQLAlchemy y migraciones Alembic |
+| Autenticación | JWT y contraseñas con hash Argon2 |
+| Integraciones y documentos | HTTPX, fpdf2, Leaflet y Afip SDK (`afip.py`) |
+| Pruebas y calidad | pytest, Node Test Runner, happy-dom y Oxlint |
 
-- Médico tratante.
-- Paciente.
-- Administrativo del laboratorio.
-- Bioinformático.
-- Gerente médico.
-- Administrador general.
-- Transportista.
+El frontend se organiza por funcionalidades. El backend separa rutas HTTP, casos de uso, dominio e infraestructura. Los repositorios acceden a la base de datos y los adaptadores conectan los servicios externos.
 
-## Estado del proyecto
+```text
+React → API FastAPI → Casos de uso → Repositorios → SQLite
+                                  → Adaptadores → APIs externas
+```
 
-La etapa de relevamiento de requerimientos y elaboración del prototipo de solución fue realizada. Este repositorio se utilizará para organizar el código fuente, la documentación y los cambios correspondientes a las siguientes etapas del proyecto.
+## Puesta en marcha
 
-## Tecnologías
+1. Preparar el entorno virtual, instalar dependencias y configurar `back/.env` siguiendo la [guía del backend](back/README.md).
+2. Desde `back`, ejecutar `python -m seeders` con el entorno virtual activado: aplica migraciones y carga los datos compartidos de demo. Las cuentas y escenarios están en la [guía del seed](docs/seed-datos-demo.md).
+3. Iniciar el backend con `bash dev.sh` desde `back`.
+4. En otra terminal, desde `front`, ejecutar `npm install` y `npm run dev`.
 
-Las tecnologías y herramientas definitivas se documentarán a medida que se consolide la implementación.
+Los comandos de arranque corresponden a Git Bash. El frontend se sirve normalmente en [localhost:5173](http://localhost:5173); la API y su documentación Swagger están en [localhost:8000/docs](http://localhost:8000/docs).
 
-## Autenticación del backend
+Para actualizar solo el esquema, ejecutar `python -m alembic upgrade head` desde `back`, con el entorno virtual activado.
 
-El backend expone `POST /api/auth/login`. Para ejecutarlo desde `back`, configura
-la variable de entorno `JWT_SECRET_KEY` con una clave aleatoria segura y luego
-inicia la aplicación con `uvicorn app.main:app`. El endpoint devuelve un token
-Bearer; para usuarios con rol Paciente también devuelve
-`redirect_to: "/paciente/dashboard"`.
+## Verificación
 
-## Organización del repositorio
+- Backend, desde `back` con el entorno virtual activado: `python -m pytest -q`.
+- Frontend, desde `front`: `npm test`, `npm run lint` y `npm run build`.
 
-El repositorio separa el frontend (`front`) del backend (`back`). Cada carpeta
-propia del proyecto tiene un `README.md` que describe su responsabilidad y qué
-archivos se esperan allí. Los directorios generados o administrados por
-herramientas (`node_modules`, `.venv`, `dist` y cachés) no forman parte de esta
-arquitectura.
+## Documentación
 
-- [Frontend](./front/README.md): aplicación React y Vite.
-- [Backend](./back/README.md): API FastAPI organizada por capas.
-
-En el frontend, `features` contiene funcionalidades completas de páginas y sus
-elementos propios. `components` se reserva para piezas de interfaz genéricas y
-reutilizables; un `widget` representa una parte funcional más específica que
-puede compartirse entre páginas. Si solo se usa dentro de una funcionalidad,
-debe permanecer dentro de esa feature.
+- [Frontend](front/README.md) y [backend](back/README.md).
+- [Datos y cuentas de demo](docs/seed-datos-demo.md).
+- [Pacientes e historia clínica](docs/pacientes-clinica.md), [catálogo](docs/catalogo-patologias.md) e [integraciones clínicas](docs/integraciones-clinicas.md).
+- [Pagos y facturación](docs/pagos.md), [logística](docs/logistica.md) y [chatbot](docs/chatbot.md).
+- [Decisiones de implementación](docs/decisiones).
 
 ## Equipo
 
-Proyecto desarrollado en equipo por cuatro integrantes en el marco de una actividad académica.
+- Juan Manuel Sisti
+- Ivo Neiman
+- Camila Amilivia
+- Tomas Capocasa
 
-## Datos y seguridad
+## Datos y configuración
 
-Este repositorio es público. Se utilizarán datos ficticios para demostraciones y pruebas.
-
-No deben incluirse datos reales de pacientes, credenciales, tokens, claves de API ni archivos con información sensible.
-
-## Datos para desarrollo y demos
-
-Consultar la [guía del seed](docs/seed-datos-demo.md) para conocer las cuentas,
-los escenarios precargados y cómo preparar la base local.
+Las demostraciones utilizan datos ficticios. Las credenciales se configuran en el entorno del backend a partir de `.env.example`; no se incluyen en Git. Tampoco se versionan bases locales, archivos sensibles, entornos virtuales ni dependencias instaladas.
