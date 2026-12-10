@@ -19,6 +19,7 @@ import OrdenesDelDia from './features/logistica/transportista/OrdenesDelDia.jsx'
 import ListaLotes from './features/logistica/lotes/ListaLotes.jsx'
 import DetalleLote from './features/logistica/lotes/DetalleLote.jsx'
 import { Cupones, NuevaSolicitud, SolicitudDetalle, SolicitudesList } from './features/estudios/index.js'
+import Indicadores from './features/indicadores/Indicadores.jsx'
 import { getSession, setSession, subscribeSession } from './services/session.js'
 
 function App() {
@@ -51,6 +52,7 @@ function App() {
     <Route path="/administrativo/lotes/:sampleSetId" element={roleRoute(['lab_administrator'], <DetalleLote session={session} />)} />
     <Route path="/transporte/*" element={roleRoute(TRANSPORT_ROLES, <Transportista session={session} />)} />
     <Route path="/cupones" element={roleRoute(['medical_manager', 'treating_physician', 'patient', 'super_admin'], <Cupones session={session} />)} />
+    <Route path="/indicadores" element={roleRoute(['medical_manager', 'super_admin'], <Indicadores session={session} />)} />
     <Route path="/catalogo/patologias" element={!session ? <Navigate to="/" replace /> : catalogAccess
       ? <PathologyCatalog session={session} /> : <Navigate to="/portal" replace />} />
     <Route path="/paciente/turnos/reservar" element={!session ? <Navigate to="/" replace /> : session.role === 'patient'

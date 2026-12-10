@@ -1,0 +1,6 @@
+from typing import Protocol
+
+
+class IndicatorsRepository(Protocol):
+    def ultima_corrida(self) -> dict | None: ...
+    def muestras_por_centro(self) -> list[dict]: ...
