@@ -14,7 +14,7 @@ export default function Indicadores({ session }) {
         <span className="est-eyebrow">GERENCIA</span>
         <h1>Indicadores</h1>
         {/* Los datos son de la última corrida del ETL, no en vivo: hay que decirlo. */}
-        <p>{estado?.finished_at ? `Datos actualizados al ${new Date(estado.finished_at + 'Z').toLocaleString('es-AR')}` : 'El ETL todavía no corrió.'}</p>
+        <p>{estado?.finished_at ? `Datos actualizados al ${new Date(estado.finished_at + 'Z').toLocaleString('es-AR', { hour12: false })}` : 'El ETL todavía no corrió.'}</p>
       </div></header>
       <RemuestreoPorCentro />
     </section>
