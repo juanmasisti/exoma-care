@@ -1,0 +1,54 @@
+# Data warehouse
+
+Base aparte para responder preguntas de gestión (por ejemplo, "¿qué centro remuestrea más?") sin tocar la
+base operativa. La llena un ETL y la consulta la pantalla **Indicadores** (gerente médico y super admin).
+
+```
+exoma_care.db  ──(solo lectura)──►  ETL (python -m etl)  ──►  warehouse.db  ──►  API /api/indicadores  ──►  Recharts
+  la operativa                     extract → staging →        estrella:            solo gerente y
+                                   transform → load           dims + facts         super admin
+```
+
+## Piezas
+
+| Pieza | Dónde |
+|---|---|
+| Configuración (`WAREHOUSE_DATABASE_URL`, por defecto `sqlite:///./warehouse.db`) | `back/app/config.py` |
+| Conexión y `WarehouseBase` (Base propia, Alembic no la ve) | `back/app/infrastructure/warehouse/session.py` |
+| Tablas: `etl_runs`, `dim_fecha`, `dim_centro`, `fact_muestra` | `back/app/infrastructure/warehouse/models.py` |
+| ETL: extract, staging, dimensiones y hechos de logística | `back/etl/` |
+| Clave de fecha (`fecha_id`, AAAAMMDD) | `back/app/domain/entities/indicators.py` |
+| Contrato, repositorio, servicio y rutas | `domain/interfaces/indicators_repository.py`, `infrastructure/warehouse/repository.py`, `use_cases/indicators.py`, `api/routes/indicators.py` |
+| Pantalla | `front/src/features/indicadores/` |
+
+## Endpoints
+
+| Método | Ruta | Roles | Devuelve |
+|---|---|---|---|
+| GET | `/api/indicadores/estado` | gerente, super admin | Última corrida del ETL (`status`, `finished_at`, `detail`) o `null` |
+| GET | `/api/indicadores/remuestreo-por-centro` | gerente, super admin | Por centro: `nombre`, `provincia`, `total`, `descartadas`, `porcentaje` (mayor primero) |
+
+## Cómo correr el ETL
+
+Desde `back/`:
+
+```powershell
+.\.venv\Scripts\python.exe -m etl
+```
+
+Imprime las filas cargadas, por ejemplo `{'fact_muestra': 37}`. Es una recarga completa: se puede correr
+las veces que haga falta y da lo mismo. `warehouse.db` no se sube (`*.db` está en el `.gitignore`) y se
+puede borrar: la próxima corrida la rearma.
+
+## Cómo sumar una fact nueva
+
+1. Si necesita tablas de la operativa, agregarlas a `TABLAS` en `etl/staging.py`.
+2. Si necesita una dimensión nueva, agregarla en `models.py` y cargarla en `etl/dimensions.py`.
+3. Agregar la fact en `models.py` y cargarla en `etl/facts_<area>.py`.
+4. Llamar a esa carga en `correr_etl` (`etl/__main__.py`).
+5. Sumar el método al Protocol, al repositorio, al servicio y el endpoint en `routes/indicators.py`.
+6. Agregar el panel en `front/src/features/indicadores/paneles/` y una línea en `Indicadores.jsx`.
+7. Agregar un test con el mismo molde que `tests/test_warehouse.py` (fixtures en `tests/warehouse_setup.py`).
+
+Reglas: sin datos personales en dims ni facts (lo chequea un test), fechas pasadas de UTC a hora argentina
+con `TIMEZONE`, y estados comparados con los enums del dominio.
