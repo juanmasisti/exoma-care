@@ -1,10 +1,11 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.catalog_dependencies import require_roles
+from app.domain.entities.indicators import Filtros
 from app.domain.entities.roles import UserRole
 from app.infrastructure.warehouse.repository import SQLAlchemyIndicatorsRepository
 from app.infrastructure.warehouse.session import get_warehouse_session
@@ -18,10 +19,22 @@ def get_service(session: Session = Depends(get_warehouse_session)):
     return IndicatorsService(SQLAlchemyIndicatorsRepository(session))
 
 
+def get_filtros(desde: date | None = None, hasta: date | None = None,
+                provincia: str | None = Query(default=None, max_length=60)) -> Filtros:
+    if desde and hasta and desde > hasta:
+        raise HTTPException(status_code=422, detail="La fecha desde no puede ser posterior a la fecha hasta.")
+    return Filtros(desde, hasta, provincia or None)
+
+
 class EstadoResponse(BaseModel):
     status: str
     finished_at: datetime | None
     detail: str | None
+
+
+class ResumenResponse(BaseModel):
+    muestras: int
+    tasa_remuestreo: float
 
 
 class RemuestreoResponse(BaseModel):
@@ -37,6 +50,18 @@ def estado(_=Depends(gerencia), service: IndicatorsService = Depends(get_service
     return service.estado()
 
 
+@router.get("/provincias", response_model=list[str])
+def provincias(_=Depends(gerencia), service: IndicatorsService = Depends(get_service)):
+    return service.provincias()
+
+
+@router.get("/resumen", response_model=ResumenResponse)
+def resumen(_=Depends(gerencia), filtros: Filtros = Depends(get_filtros),
+            service: IndicatorsService = Depends(get_service)):
+    return service.resumen(filtros)
+
+
 @router.get("/remuestreo-por-centro", response_model=list[RemuestreoResponse])
-def remuestreo_por_centro(_=Depends(gerencia), service: IndicatorsService = Depends(get_service)):
-    return service.remuestreo_por_centro()
+def remuestreo_por_centro(_=Depends(gerencia), filtros: Filtros = Depends(get_filtros),
+                          service: IndicatorsService = Depends(get_service)):
+    return service.remuestreo_por_centro(filtros)

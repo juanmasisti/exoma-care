@@ -56,3 +56,26 @@ def test_gerente_ve_remuestreo_por_centro(http):
     assert respuesta.status_code == 200
     primero = respuesta.json()[0]
     assert (primero["nombre"], primero["total"], primero["descartadas"], primero["porcentaje"]) == ("Centro Norte", 2, 1, 50.0)
+
+
+def test_filtro_por_provincia(http):
+    respuesta = http.get("/api/indicadores/remuestreo-por-centro", params={"provincia": "Córdoba"},
+                         headers=login(http, 1))
+    assert [fila["nombre"] for fila in respuesta.json()] == ["Centro Sur"]
+
+
+def test_filtro_por_fechas(http):
+    respuesta = http.get("/api/indicadores/remuestreo-por-centro",
+                         params={"desde": "2026-12-10", "hasta": "2026-12-10"}, headers=login(http, 1))
+    assert [fila["nombre"] for fila in respuesta.json()] == ["Centro Sur"]
+
+
+def test_desde_posterior_a_hasta_da_422(http):
+    respuesta = http.get("/api/indicadores/resumen", params={"desde": "2026-12-10", "hasta": "2026-12-09"},
+                         headers=login(http, 1))
+    assert respuesta.status_code == 422
+
+
+def test_resumen(http):
+    respuesta = http.get("/api/indicadores/resumen", headers=login(http, 1))
+    assert respuesta.json() == {"muestras": 3, "tasa_remuestreo": 33.3}
