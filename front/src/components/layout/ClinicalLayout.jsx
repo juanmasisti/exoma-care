@@ -1,4 +1,4 @@
-import { Archive, BookOpen, CalendarCheck, CalendarClock, ChevronRight, ClipboardList, Dna, FileText, FlaskConical, History, LayoutDashboard, LogOut, MessageCircle, Package, Route as RouteIcon, ShieldCheck, Stethoscope, Ticket, Truck, UserCog, Users } from 'lucide-react'
+import { Archive, BarChart3, BookOpen, CalendarCheck, CalendarClock, ChevronRight, ClipboardList, Dna, FileText, FlaskConical, History, LayoutDashboard, LogOut, MessageCircle, Package, Route as RouteIcon, ShieldCheck, Stethoscope, Ticket, Truck, UserCog, Users } from 'lucide-react'
 import { Link, NavLink, useLocation, useSearchParams } from 'react-router-dom'
 import { setSession } from '../../services/session.js'
 import { useSimulatorEnabled } from '../../features/logistica/simulador/api.js'
@@ -105,6 +105,9 @@ export default function ClinicalLayout({ session, children, pageLabel, bioinform
         </>}
         {physician && <NavLink to="/estudios" className={({ isActive }) => isActive ? 'clinical-nav-active' : 'clinical-nav-link'}>
           <FileText size={19} aria-hidden="true" /><span><strong>Solicitudes de estudio</strong><small>Pedidos y presupuestos</small></span><ChevronRight size={15} aria-hidden="true" />
+        </NavLink>}
+        {(manager || superAdmin) && <NavLink to="/indicadores" className={({ isActive }) => isActive ? 'clinical-nav-active' : 'clinical-nav-link'}>
+          <BarChart3 size={19} aria-hidden="true" /><span><strong>Indicadores</strong><small>Reportes de gestión</small></span><ChevronRight size={15} aria-hidden="true" />
         </NavLink>}
         {(physician || manager || patient || superAdmin) && <NavLink to="/cupones" className={({ isActive }) => isActive ? 'clinical-nav-active' : 'clinical-nav-link'}>
           <Ticket size={19} aria-hidden="true" /><span><strong>{patient ? 'Mis cupones' : 'Cupones'}</strong><small>Descuentos en estudios</small></span><ChevronRight size={15} aria-hidden="true" />
