@@ -26,7 +26,12 @@ exoma_care.db  ──(solo lectura)──►  ETL (python -m etl)  ──►  wa
 | Método | Ruta | Roles | Devuelve |
 |---|---|---|---|
 | GET | `/api/indicadores/estado` | gerente, super admin | Última corrida del ETL (`status`, `finished_at`, `detail`) o `null` |
+| GET | `/api/indicadores/provincias` | gerente, super admin | Provincias con centros, para el filtro |
+| GET | `/api/indicadores/resumen` | gerente, super admin | Números grandes: `muestras`, `tasa_remuestreo` |
 | GET | `/api/indicadores/remuestreo-por-centro` | gerente, super admin | Por centro: `nombre`, `provincia`, `total`, `descartadas`, `porcentaje` (mayor primero) |
+
+Los endpoints con datos aceptan `?desde=&hasta=&provincia=` (fechas `AAAA-MM-DD`); `desde` posterior a
+`hasta` da 422.
 
 ## Cómo correr el ETL
 
@@ -49,6 +54,17 @@ puede borrar: la próxima corrida la rearma.
 5. Sumar el método al Protocol, al repositorio, al servicio y el endpoint en `routes/indicators.py`.
 6. Agregar el panel en `front/src/features/indicadores/paneles/` y una línea en `Indicadores.jsx`.
 7. Agregar un test con el mismo molde que `tests/test_warehouse.py` (fixtures en `tests/warehouse_setup.py`).
+
+## Cómo sumar un panel
+
+- **Back:** el método en el Protocol (`indicators_repository.py`); en el repositorio, la consulta pasada por
+  `filtrar(consulta, columna_fecha, filtros)` para que respete fecha y provincia; el método en el servicio; y el
+  endpoint en `routes/indicators.py` con `filtros: Filtros = Depends(get_filtros)` y `require_roles` de gerencia.
+- **Front:** el panel en `front/src/features/indicadores/paneles/` con `useIndicador('nombre-del-endpoint',
+  filtros, version)` y `<Panel>`; una línea en `PANELES` de `Indicadores.jsx`. Los números grandes van en
+  `resumen` (servicio) y en `TARJETAS` (`Tarjetas.jsx`).
+- **Regla:** siempre agregar al final de las listas (`PANELES`, `TARJETAS`, Protocol, rutas), sin reordenar,
+  así no hay conflictos entre áreas.
 
 Reglas: sin datos personales en dims ni facts (lo chequea un test), fechas pasadas de UTC a hora argentina
 con `TIMEZONE`, y estados comparados con los enums del dominio.
