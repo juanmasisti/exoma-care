@@ -41,3 +41,18 @@ def test_el_warehouse_no_tiene_datos_personales(origen, destino):
             continue  # staging es copia interna, nunca se expone
         columnas = {c["name"] for c in inspector.get_columns(tabla)}
         assert not columnas & DATOS_PERSONALES, tabla
+
+
+def test_sin_login_da_401(http):
+    assert http.get("/api/indicadores/remuestreo-por-centro").status_code == 401
+
+
+def test_paciente_da_403(http):
+    assert http.get("/api/indicadores/remuestreo-por-centro", headers=login(http, 2)).status_code == 403
+
+
+def test_gerente_ve_remuestreo_por_centro(http):
+    respuesta = http.get("/api/indicadores/remuestreo-por-centro", headers=login(http, 1))
+    assert respuesta.status_code == 200
+    primero = respuesta.json()[0]
+    assert (primero["nombre"], primero["total"], primero["descartadas"], primero["porcentaje"]) == ("Centro Norte", 2, 1, 50.0)
