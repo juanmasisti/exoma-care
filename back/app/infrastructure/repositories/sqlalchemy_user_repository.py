@@ -21,4 +21,5 @@ class SQLAlchemyUserRepository(UserRepository):
             email=user.email,
             password_hash=user.password_hash,
             role=UserRole(user.role),
+            must_change_password=user.must_change_password,
         )

@@ -8,8 +8,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.domain.entities.clinical_patient import PatientData
+from app.domain.entities.roles import UserRole
 from app.domain.interfaces.patient_repository import PatientConflict
 from app.infrastructure.database.models import Paciente, Usuario
+from app.infrastructure.database.security import hash_password
 from app.infrastructure.database.patient_clinical_models import (
     PatientClinicalRevision, patient_pathologies, patient_symptoms,
 )
@@ -79,7 +81,8 @@ class SQLAlchemyPatientRepository:
                  "changed_by_name": f"{user.first_name} {user.last_name}", "snapshot": r.snapshot} for r, user in revisions]
 
     def save(self, data: PatientData, actor_id: int, snapshot: dict,
-             patient_id: int | None, version: int | None) -> dict:
+             patient_id: int | None, version: int | None,
+             account_password: str | None = None) -> dict:
         duplicate = self.session.scalar(select(Paciente.id).where(Paciente.dni == data.dni))
         if duplicate is not None and duplicate != patient_id:
             raise PatientConflict("Ya existe un paciente con ese DNI.")
@@ -97,6 +100,26 @@ class SQLAlchemyPatientRepository:
             patient.created_by_physician_id, patient.created_at = actor_id, now
             # La cuenta se habilita en el circuito de identidad, no en el alta clínica.
             patient.usuario_id = None
+            if account_password is not None:
+                duplicate_account = self.session.scalar(
+                    select(Usuario.id).where(
+                        or_(Usuario.email == data.email, Usuario.username == data.email)
+                    )
+                )
+                if duplicate_account is not None:
+                    raise PatientConflict("Ya existe una cuenta con ese email.")
+                patient.usuario = Usuario(
+                    username=data.email,
+                    role=UserRole.PATIENT,
+                    first_name=data.first_name,
+                    last_name=data.last_name,
+                    phone=data.phone,
+                    email=data.email,
+                    password_hash=hash_password(account_password),
+                    must_change_password=True,
+                    national_id=data.dni,
+                    date_of_birth=data.birth_date,
+                )
         self.session.add(patient)
         try:
             self.session.flush()  # SQLAlchemy verifica/incrementa la versión al actualizar.

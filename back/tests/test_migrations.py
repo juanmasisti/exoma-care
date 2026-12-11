@@ -6,7 +6,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.autogenerate import compare_metadata
-from sqlalchemy import MetaData, create_engine, inspect, text
+from sqlalchemy import MetaData, String, create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from app.infrastructure.database.session import Base
@@ -137,7 +137,10 @@ def test_legacy_bioinformatics_database_can_be_reconciled_without_losing_schema(
     legacy_metadata = MetaData()
     for table in Base.metadata.sorted_tables:
         if table.name not in LOGISTICS_TABLES | TRANSPORT_TABLES:
-            table.to_metadata(legacy_metadata)
+            legacy = table.to_metadata(legacy_metadata)
+            if table.name == "users":
+                legacy._columns.remove(legacy.c.must_change_password)
+                legacy.c.username.type = String(100)
     legacy_metadata.create_all(engine)
 
     with engine.begin() as connection:
@@ -220,7 +223,7 @@ def test_migration_history_has_one_unique_head_after_logistics_and_family_integr
     from alembic.script import ScriptDirectory
     config=Config(str(Path(__file__).resolve().parents[1]/"alembic.ini"))
     scripts=ScriptDirectory.from_config(config)
-    assert scripts.get_heads()==["0023"]
+    assert scripts.get_heads()==["0024"]
     assert scripts.get_revision("0004").path.endswith("0004_extraction_centers.py")
     assert scripts.get_revision("0005").down_revision=="0004"
     assert scripts.get_revision("0006").down_revision=="0005"

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import Login from './Login.jsx'
+import ChangePassword from './features/auth/ChangePassword.jsx'
 import PatientChat from './features/chatbot/PatientChat.jsx'
 import PatientsList from './features/pacientes/PatientsList.jsx'
 import PatientForm from './features/pacientes/PatientForm.jsx'
@@ -33,6 +34,10 @@ function App() {
   function patientPage(page) { return !session ? <Navigate to="/" replace /> : physician ? page : <Navigate to={home} replace /> }
   function patientPortalPage(page) { return !session ? <Navigate to="/" replace /> : session.role === 'patient' ? page : <Navigate to={home} replace /> }
   const catalogAccess = ['medical_manager', 'treating_physician'].includes(session?.role)
+
+  if (session?.must_change_password) {
+    return <Routes><Route path="*" element={<ChangePassword session={session} />} /></Routes>
+  }
 
   return <Routes>
     <Route path="/" element={session ? <Navigate to={home} replace /> : <Login />} />

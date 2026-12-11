@@ -1,3 +1,4 @@
+import secrets
 from datetime import date, datetime
 from typing import Literal
 
@@ -6,14 +7,17 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 from sqlalchemy.orm import Session
 
 from app.api.catalog_dependencies import require_roles
-from app.api.dependencies import get_database_session
+from app.api.dependencies import get_database_session, get_enviar_notificacion_use_case
+from app.domain.dtos.notification_dto import NotificacionInput
 from app.domain.entities.clinical_patient import PatientData
 from app.domain.entities.roles import UserRole
 from app.domain.entities.user import AuthenticatedUser
 from app.domain.interfaces.patient_repository import PatientConflict
 from app.infrastructure.repositories.sqlalchemy_patient_repository import SQLAlchemyPatientRepository
 from app.infrastructure.repositories.sqlalchemy_pathology_repository import SQLAlchemyPathologyRepository
+from app.infrastructure.external_services.errors import ExternalServiceError
 from app.use_cases.patients import ClinicalValidationError, PatientClinicalService
+from app.use_cases.notifications import EnviarNotificacionUseCase
 
 router = APIRouter(prefix="/api/patients", tags=["pacientes e información clínica"])
 physician = require_roles(UserRole.TREATING_PHYSICIAN)
@@ -123,12 +127,40 @@ def evaluate_patient(body: PatientRequest, _actor: AuthenticatedUser = Depends(p
 
 
 @router.post("", response_model=PatientResponse, status_code=201)
-def create_patient(body: PatientRequest, actor: AuthenticatedUser = Depends(physician),
-                   service: PatientClinicalService = Depends(get_service)):
+async def create_patient(body: PatientRequest, actor: AuthenticatedUser = Depends(physician),
+                         service: PatientClinicalService = Depends(get_service),
+                         notifications: EnviarNotificacionUseCase = Depends(get_enviar_notificacion_use_case)):
+    temporary_password = secrets.token_urlsafe(18)
     try:
-        return service.save(body.to_domain(), actor.id, None)
+        patient = service.save(
+            body.to_domain(), actor.id, None, account_password=temporary_password
+        )
     except (ValueError, LookupError) as exc:
         clinical_error(exc)
+    message = (
+        f"Hola {patient['first_name']},\n\n"
+        "Se creó tu cuenta de acceso al portal de Exoma Care.\n"
+        f"Usuario: {patient['email']}\n"
+        f"Contraseña temporal: {temporary_password}\n\n"
+        "Iniciá sesión con estas credenciales. En el primer ingreso vas a tener "
+        "que elegir una contraseña nueva."
+    )
+    try:
+        await notifications.execute(
+            NotificacionInput(
+                asunto="Tus credenciales de acceso a Exoma Care",
+                mensaje=message,
+                destinatarios=[patient["email"]],
+                idempotency_key=f"patient-{patient['id']}-initial-credentials",
+                referencia=str(patient["id"]),
+            )
+        )
+    except ExternalServiceError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="La cuenta fue creada, pero no se pudo enviar el correo de acceso.",
+        ) from exc
+    return patient
 
 
 @router.get("/{patient_id}", response_model=PatientResponse)
