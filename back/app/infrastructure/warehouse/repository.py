@@ -2,7 +2,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.domain.entities.indicators import Filtros, fecha_id
-from app.infrastructure.warehouse.models import DimCentroModel, EtlRunModel, FactMuestraModel
+from app.infrastructure.warehouse.models import DimCentroModel, EtlRunModel, FactMuestraModel, FactResultadoModel
 
 
 def contar_si(condicion):
@@ -42,6 +42,17 @@ class SQLAlchemyIndicatorsRepository:
             .join(FactMuestraModel, FactMuestraModel.centro_id == DimCentroModel.id)
             .group_by(DimCentroModel.id))
         return self._filas(filtrar(consulta, FactMuestraModel.fecha_id, filtros))
+
+    def resultados_por_patologia(self, filtros):
+        # Sin centro en esta tabla: el filtro de provincia no aplica (con_provincia=False).
+        consulta = (
+            select(FactResultadoModel.patologia_codigo.label("codigo"),
+                   FactResultadoModel.patologia_nombre.label("patologia"),
+                   contar_si(FactResultadoModel.con_resultado).label("con_resultado"),
+                   contar_si(FactResultadoModel.positivo).label("positivos"))
+            .group_by(FactResultadoModel.patologia_codigo, FactResultadoModel.patologia_nombre)
+            .order_by(FactResultadoModel.patologia_nombre))
+        return self._filas(filtrar(consulta, FactResultadoModel.fecha_id, filtros, con_provincia=False))
 
     def _filas(self, consulta):
         return [dict(fila._mapping) for fila in self.session.execute(consulta)]

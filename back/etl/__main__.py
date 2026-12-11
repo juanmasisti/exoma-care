@@ -8,6 +8,7 @@ from app.infrastructure.warehouse.models import EtlRunModel
 from app.infrastructure.warehouse.session import WarehouseBase, warehouse_engine
 from etl.dimensions import cargar_dim_centro, cargar_dim_fecha
 from etl.extract import origen_solo_lectura
+from etl.facts_bioinformatica import cargar_fact_estado_bio, cargar_fact_resultado, leer_estudios
 from etl.facts_logistica import cargar_fact_muestra, leer_muestras
 from etl.staging import copiar_a_staging
 
@@ -31,7 +32,9 @@ def correr_etl(origen, destino) -> dict:
             cargar_dim_fecha(session, PRIMER_DIA, date.today() + timedelta(days=365))
             centros = cargar_dim_centro(session)
             muestras = leer_muestras(session)
-            filas = {"fact_muestra": cargar_fact_muestra(session, muestras, centros)}
+            filas = {"fact_muestra": cargar_fact_muestra(session, muestras, centros),
+                     "fact_resultado": cargar_fact_resultado(session, leer_estudios(session)),
+                     "fact_estado_bio": cargar_fact_estado_bio(session)}
             corrida.status, corrida.detail = "ok", json.dumps(filas)
         except Exception as error:
             session.rollback()

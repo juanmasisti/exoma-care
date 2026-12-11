@@ -65,3 +65,17 @@ def resumen(_=Depends(gerencia), filtros: Filtros = Depends(get_filtros),
 def remuestreo_por_centro(_=Depends(gerencia), filtros: Filtros = Depends(get_filtros),
                           service: IndicatorsService = Depends(get_service)):
     return service.remuestreo_por_centro(filtros)
+
+
+class ResultadosPorPatologiaResponse(BaseModel):
+    codigo: str
+    patologia: str
+    con_resultado: int
+    positivos: int
+    porcentaje: float
+
+
+@router.get("/resultados-por-patologia", response_model=list[ResultadosPorPatologiaResponse])
+def resultados_por_patologia(_=Depends(gerencia), filtros: Filtros = Depends(get_filtros),
+                             service: IndicatorsService = Depends(get_service)):
+    return service.resultados_por_patologia(filtros)

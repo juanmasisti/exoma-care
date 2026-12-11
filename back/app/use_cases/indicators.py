@@ -28,3 +28,10 @@ class IndicatorsService:
             fila["porcentaje"] = porcentaje(fila["descartadas"], fila["total"])
         # El centro con más remuestreo arriba: es lo que el gerente quiere ver primero.
         return sorted(filas, key=lambda fila: fila["porcentaje"], reverse=True)
+
+    def resultados_por_patologia(self, filtros: Filtros):
+        """Pregunta 20: % de positivos sobre los estudios que ya tienen resultado, por patología."""
+        filas = self.repository.resultados_por_patologia(filtros)
+        for fila in filas:
+            fila["porcentaje"] = porcentaje(fila["positivos"], fila["con_resultado"])
+        return filas

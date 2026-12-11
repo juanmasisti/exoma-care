@@ -1,0 +1,44 @@
+from sqlalchemy import text
+
+from etl.__main__ import correr_etl
+from warehouse_setup import destino, http, login, origen  # noqa: F401  (fixtures)
+from test_warehouse import contar
+
+
+def test_resultados_por_patologia(origen, destino):
+    correr_etl(origen, destino)
+    correr_etl(origen, destino)  # idempotente: la recarga completa no duplica
+    assert contar(destino, "fact_resultado") == 4
+
+
+def test_gerente_ve_resultados_por_patologia(http):
+    respuesta = http.get("/api/indicadores/resultados-por-patologia", headers=login(http, 1))
+    assert respuesta.status_code == 200
+    assert respuesta.json() == [
+        {"codigo": "FABRY", "patologia": "Fabry", "con_resultado": 2, "positivos": 1, "porcentaje": 50.0},
+        {"codigo": "POMPE", "patologia": "Pompe", "con_resultado": 1, "positivos": 1, "porcentaje": 100.0},
+    ]
+
+
+def test_paciente_no_ve_resultados(http):
+    assert http.get("/api/indicadores/resultados-por-patologia", headers=login(http, 2)).status_code == 403
+
+
+def test_sin_login_da_401(http):
+    assert http.get("/api/indicadores/resultados-por-patologia").status_code == 401
+
+
+def test_filtro_fechas_en_hora_argentina(http):
+    # El estudio 4 se creó 04/12 02:00 UTC = 03/12 en Argentina: entra en el filtro del 03.
+    respuesta = http.get("/api/indicadores/resultados-por-patologia", headers=login(http, 1),
+                         params={"desde": "2026-12-03", "hasta": "2026-12-03"})
+    assert respuesta.json() == [
+        {"codigo": "POMPE", "patologia": "Pompe", "con_resultado": 1, "positivos": 1, "porcentaje": 100.0}]
+
+
+def test_fact_estado_bio_tiempos(origen, destino):
+    correr_etl(origen, destino)
+    with destino.connect() as conn:
+        filas = conn.execute(text(
+            "SELECT estado, horas FROM fact_estado WHERE entidad = 'estudio' ORDER BY entrada")).all()
+    assert [(fila.estado, fila.horas) for fila in filas] == [("en_area_bioinformatica", 24.0), ("en_analisis", 24.0)]

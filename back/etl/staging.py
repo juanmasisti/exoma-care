@@ -1,7 +1,8 @@
 from sqlalchemy import Column, MetaData, Table, select
 
 # Solo lo que usan las fases actuales; cada uno suma sus tablas.
-TABLAS = ["provinces", "extraction_centers", "appointments", "extraction_notices", "samples"]
+TABLAS = ["provinces", "extraction_centers", "appointments", "extraction_notices", "samples",
+          "studies", "study_pathologies", "audit_log"]
 
 
 def copiar_a_staging(origen, destino):

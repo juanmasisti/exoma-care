@@ -3,12 +3,13 @@ import ClinicalLayout from '../../components/layout/ClinicalLayout.jsx'
 import { getEstado } from './api.js'
 import Filtros from './Filtros.jsx'
 import RemuestreoPorCentro from './paneles/RemuestreoPorCentro.jsx'
+import ResultadosPorPatologia from './paneles/ResultadosPorPatologia.jsx'
 import Tarjetas from './Tarjetas.jsx'
 import '../estudios/estudios.css'
 import './indicadores.css'
 
 // Cada área suma su panel al final. Todos reciben los mismos filtros.
-const PANELES = [RemuestreoPorCentro]
+const PANELES = [RemuestreoPorCentro, ResultadosPorPatologia]
 
 // Fija hasta que exista el botón "Actualizar datos": los paneles ya la reciben y no habrá que tocarlos.
 const version = 0

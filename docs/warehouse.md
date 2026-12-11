@@ -15,7 +15,7 @@ exoma_care.db  ──(solo lectura)──►  ETL (python -m etl)  ──►  wa
 |---|---|
 | Configuración (`WAREHOUSE_DATABASE_URL`, por defecto `sqlite:///./warehouse.db`) | `back/app/config.py` |
 | Conexión y `WarehouseBase` (Base propia, Alembic no la ve) | `back/app/infrastructure/warehouse/session.py` |
-| Tablas: `etl_runs`, `dim_fecha`, `dim_centro`, `fact_muestra` | `back/app/infrastructure/warehouse/models.py` |
+| Tablas: `etl_runs`, `dim_fecha`, `dim_centro`, `fact_muestra`, `fact_estado`, `fact_resultado` | `back/app/infrastructure/warehouse/models.py` |
 | ETL: extract, staging, dimensiones y hechos de logística | `back/etl/` |
 | Clave de fecha (`fecha_id`, AAAAMMDD) | `back/app/domain/entities/indicators.py` |
 | Contrato, repositorio, servicio y rutas | `domain/interfaces/indicators_repository.py`, `infrastructure/warehouse/repository.py`, `use_cases/indicators.py`, `api/routes/indicators.py` |
@@ -29,6 +29,7 @@ exoma_care.db  ──(solo lectura)──►  ETL (python -m etl)  ──►  wa
 | GET | `/api/indicadores/provincias` | gerente, super admin | Provincias con centros, para el filtro |
 | GET | `/api/indicadores/resumen` | gerente, super admin | Números grandes: `muestras`, `tasa_remuestreo` |
 | GET | `/api/indicadores/remuestreo-por-centro` | gerente, super admin | Por centro: `nombre`, `provincia`, `total`, `descartadas`, `porcentaje` (mayor primero) |
+| GET | `/api/indicadores/resultados-por-patologia` | gerente, super admin | Por patología: `codigo`, `patologia`, `con_resultado`, `positivos`, `porcentaje` de positivos (pregunta 20) |
 
 Los endpoints con datos aceptan `?desde=&hasta=&provincia=` (fechas `AAAA-MM-DD`); `desde` posterior a
 `hasta` da 422.

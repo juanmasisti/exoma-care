@@ -25,6 +25,11 @@ ESQUEMA = [
     "CREATE TABLE sample_sets (id INTEGER PRIMARY KEY, status TEXT, is_urgent BOOLEAN, created_at DATETIME, "
     "closed_at DATETIME)",
     "CREATE TABLE sample_set_items (id INTEGER PRIMARY KEY, sample_set_id INTEGER, sample_id INTEGER)",
+    # Parte bioinformática (Camila): estudios, patologías elegidas e historial de estados.
+    "CREATE TABLE studies (id INTEGER PRIMARY KEY, status TEXT, codigo_patologia TEXT, "
+    "original_study_id INTEGER, resultado_diagnostico TEXT, created_at DATETIME)",
+    "CREATE TABLE study_pathologies (id INTEGER PRIMARY KEY, study_id INTEGER, code TEXT, name TEXT)",
+    "CREATE TABLE audit_log (id INTEGER PRIMARY KEY, at DATETIME, entity TEXT, entity_id INTEGER, changes TEXT)",
 ]
 
 DATOS = [
@@ -47,6 +52,19 @@ DATOS = [
     "(4, 2, 'received', '2026-12-10 09:00:00'), (5, 3, 'ready_for_pickup', '2026-12-10 15:00:00')",
     "INSERT INTO sample_sets VALUES (1, 'closed', 0, '2026-12-01 12:00:00', '2026-12-04 00:00:00')",
     "INSERT INTO sample_set_items VALUES (1, 1, 2), (2, 1, 3)",
+    # Fabry: 1 positivo y 1 negativo. Pompe: 1 positivo (reanálisis, 04 UTC = 03 en Argentina) y 1 en análisis.
+    "INSERT INTO studies VALUES "
+    "(1, 'resultado_disponible', 'FABRY', NULL, 'positivo', '2026-12-01 15:00:00'), "
+    "(2, 'resultado_disponible', 'FABRY', NULL, 'negativo', '2026-12-02 15:00:00'), "
+    "(3, 'en_analisis', 'POMPE', NULL, NULL, '2026-12-03 15:00:00'), "
+    "(4, 'resultado_disponible', 'POMPE', 1, 'positivo', '2026-12-04 02:00:00')",
+    "INSERT INTO study_pathologies VALUES "
+    "(1, 1, 'FABRY', 'Fabry'), (2, 2, 'FABRY', 'Fabry'), (3, 3, 'POMPE', 'Pompe'), (4, 4, 'POMPE', 'Pompe')",
+    # Estudio 1: 24 h en área y 24 h en análisis (todos los cambios el mismo día UTC, sin cruzar medianoche AR).
+    "INSERT INTO audit_log VALUES "
+    "(1, '2026-12-01 16:00:00', 'studies', 1, '{\"status\": [\"pagado\", \"en_area_bioinformatica\"]}'), "
+    "(2, '2026-12-02 16:00:00', 'studies', 1, '{\"status\": [\"en_area_bioinformatica\", \"en_analisis\"]}'), "
+    "(3, '2026-12-03 16:00:00', 'studies', 1, '{\"status\": [\"en_analisis\", \"resultado_disponible\"]}')",
 ]
 
 
