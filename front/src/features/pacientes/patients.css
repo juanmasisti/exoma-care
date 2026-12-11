@@ -99,3 +99,6 @@
 .patient-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 @media (max-width: 1150px) { .patient-fields-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .patient-detail-grid { grid-template-columns: 1fr; } .patient-contact-grid { grid-template-columns: 1fr; } .patients-list-heading { align-items: flex-start; flex-direction: column; } .patients-search { width: 100%; } }
 @media (max-width: 650px) { .patients-page { padding: 24px 16px; } .patients-header, .patient-profile-header { align-items: flex-start; flex-direction: column; } .patient-fields-grid, .patient-pathology-options { grid-template-columns: 1fr; } .patient-card { padding: 20px 16px; } .patient-form-actions { align-items: stretch; flex-direction: column; } .patient-form-actions > div { display: grid; grid-template-columns: 1fr; } .patients-pagination { flex-wrap: wrap; } .patient-profile-name h1 { font-size: 20px; } }
+.patient-header-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.patient-initial-toggle { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; color: #0f172a; cursor: pointer; }
+.patient-initial-toggle input { width: 16px; height: 16px; }
