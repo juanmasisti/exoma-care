@@ -9,7 +9,7 @@ def test_preference_uses_server_amount_and_opaque_reference():
     sent=[]
     def handler(request):
         sent.append(request)
-        return httpx.Response(201,json={'id':'pref-1','sandbox_init_point':'https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=p'})
+        return httpx.Response(201,json={'id':'pref-1','init_point':'https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=p'})
     client=MercadoPagoClient('secret','https://front.test','https://back.test',transport=httpx.MockTransport(handler))
     result=asyncio.run(client.create_preference('opaque',7,12345))
     body=json.loads(sent[0].content)
@@ -18,6 +18,18 @@ def test_preference_uses_server_amount_and_opaque_reference():
     assert body['external_reference']=='opaque'
     assert 'patient' not in sent[0].content.decode() and 'genes' not in sent[0].content.decode()
     assert 'mercadopago.com.ar' in result['checkout_url']
+
+
+def test_preference_uses_init_point():
+    data={'id':'pref-1','init_point':'https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=p',
+          'sandbox_init_point':'https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=p'}
+    result=MercadoPagoClient.preference(data)
+    assert result=={'id':'pref-1','checkout_url':'https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=p'}
+
+
+def test_preference_rejects_foreign_host():
+    with pytest.raises(ExternalServiceError):
+        MercadoPagoClient.preference({'id':'pref-1','init_point':'https://evil.example/checkout?pref_id=p'})
 
 
 def test_signature_requires_matching_id_and_request():

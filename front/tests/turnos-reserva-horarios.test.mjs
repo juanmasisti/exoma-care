@@ -99,6 +99,8 @@ test('el mapa muestra un marcador por centro y elegir uno marca su tarjeta',asyn
   const markers=[...map.querySelectorAll('path.leaflet-interactive')]
   assert.equal(markers.length,3)
   assert.match(map.textContent,/OpenStreetMap/)
+  assert.match(map.textContent,/CARTO/)
+  assert.ok([...map.querySelectorAll('img.leaflet-tile')].every((tile)=>tile.src.includes('basemaps.cartocdn.com')))
   await act(async()=>markers[1].dispatchEvent(new dom.MouseEvent('click',{bubbles:true})))
   assert.deepEqual(centerButtons().map((b)=>b.getAttribute('aria-pressed')),['false','true','false'])
 })

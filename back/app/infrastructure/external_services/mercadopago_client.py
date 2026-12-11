@@ -48,7 +48,8 @@ class MercadoPagoClient:
 
     @staticmethod
     def preference(data):
-        url=data.get('sandbox_init_point')
+        # Con cuentas de prueba, Checkout Pro se abre en init_point y ahí inicia sesión el comprador de prueba.
+        url=data.get('init_point')
         parsed=urlsplit(url or '')
         if (not data.get('id') or parsed.scheme!='https' or parsed.hostname not in
             ('sandbox.mercadopago.com.ar','www.mercadopago.com.ar','mercadopago.com.ar') or parsed.username or parsed.password):
