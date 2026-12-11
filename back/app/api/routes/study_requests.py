@@ -207,6 +207,21 @@ def get_budget(
         raise to_http_error(exc) from exc
 
 
+# --- Recepción administrativa de datos de secuenciación ---
+
+
+@router.post("/{study_id}/recepcion-datos")
+def register_data_reception(
+    study_id: PositiveInt,
+    actor: AuthenticatedUser = Depends(admin_roles),
+    service: StudyRequestService = Depends(get_study_request_service),
+) -> dict[str, Any]:
+    try:
+        return service.registrar_recepcion_datos(study_id, actor)
+    except HANDLED_ERRORS as exc:
+        raise to_http_error(exc) from exc
+
+
 # --- EC-13: modalidad de pago, cobertura y pago ---
 
 

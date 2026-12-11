@@ -32,6 +32,7 @@ USERS = {
     "patient": AuthenticatedUser(40, "paciente@demo.test", UserRole.PATIENT),
     "other_patient": AuthenticatedUser(41, "paciente2@demo.test", UserRole.PATIENT),
     "bio": AuthenticatedUser(50, "bio@demo.test", UserRole.BIOINFORMATICIAN),
+    "superadmin": AuthenticatedUser(21, "superadmin@demo.test", UserRole.SUPER_ADMIN),
 }
 PDF = b"%PDF-1.4 contenido de prueba"
 BASE = "/api/solicitudes-estudio"
@@ -145,6 +146,63 @@ def test_budget_is_issued_by_administrativo_only_and_once(client):
     assert client.post(url, headers=as_user("admin")).status_code == 409
     assert client.get(url, headers=as_user("patient")).json()["total_cents"] == 50000
     assert client.get(url, headers=as_user("other_patient")).status_code == 403
+
+
+def _traveling(client):
+    study_id = create_study(client)
+    client_repo["repo"].set_study(study_id, status=StudyStatus.IN_TRANSIT_TO_KOREA)
+    return study_id
+
+
+def test_data_reception_admin_only_once_and_idempotent(client):
+    study_id = _traveling(client)
+    url = f"{BASE}/{study_id}/recepcion-datos"
+    assert client.post(url).status_code == 401
+    for role in ("physician", "patient", "manager", "bio"):
+        assert client.post(url, headers=as_user(role)).status_code == 403
+
+    received = client.post(url, headers=as_user("admin"))
+    assert received.status_code == 200, received.text
+    detail = received.json()
+    assert detail["id"] == study_id and detail["status"] == "en_area_bioinformatica"
+    assert detail["data_received_at"] and detail["data_received_by_user_id"] == 20
+    assert detail["patient_id"] == 1
+    assert [p["code"] for p in detail["pathologies"]] == ["FABRY"]
+
+    # Reintento (incluso de superadmin u otro administrativo): no duplica ni cambia responsable.
+    retry = client.post(url, headers=as_user("superadmin"))
+    assert retry.status_code == 200
+    assert retry.json()["data_received_at"] == detail["data_received_at"]
+    assert retry.json()["data_received_by_user_id"] == 20
+
+    # Ya en análisis: la repetición no retrocede el estudio.
+    client_repo["repo"].set_study(study_id, status=StudyStatus.UNDER_ANALYSIS)
+    again = client.post(url, headers=as_user("admin"))
+    assert again.status_code == 200
+    assert again.json()["status"] == "en_analisis"
+    assert again.json()["data_received_by_user_id"] == 20
+
+
+def test_data_reception_superadmin_also_registers(client):
+    study_id = _traveling(client)
+    detail = client.post(f"{BASE}/{study_id}/recepcion-datos", headers=as_user("superadmin")).json()
+    assert detail["status"] == "en_area_bioinformatica"
+    assert detail["data_received_by_user_id"] == 21
+
+
+def test_data_reception_conflict_outside_travel_and_not_found(client):
+    url = f"{BASE}/999/recepcion-datos"
+    assert client.post(url, headers=as_user("admin")).status_code == 404
+    for status in (
+        StudyStatus.CREATED,
+        StudyStatus.PAID,
+        StudyStatus.APPOINTMENT_BOOKED,
+        StudyStatus.READY_FOR_PICKUP,
+        StudyStatus.RESULT_AVAILABLE,
+    ):
+        study_id = create_study(client)
+        client_repo["repo"].set_study(study_id, status=status)
+        assert client.post(f"{BASE}/{study_id}/recepcion-datos", headers=as_user("admin")).status_code == 409
 
 
 def test_coupon_assignment_and_retired_simulated_payment(client):

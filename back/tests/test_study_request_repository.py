@@ -1,6 +1,7 @@
 """Repositorio SQLAlchemy de solicitudes, pagos y cupones sobre una base SQLite temporal."""
 
 import asyncio
+from datetime import datetime
 
 import pytest
 from sqlalchemy import create_engine, event
@@ -145,6 +146,26 @@ def test_transition_status_is_conditional(repo):
     assert repo.transition_status(study.id, "creado", "pendiente_pago") is True
     assert repo.transition_status(study.id, "creado", "pagado") is False
     assert repo.get_study(study.id).status == "pendiente_pago"
+
+
+def test_register_data_reception_is_atomic_and_once(repo):
+    study = new_study(repo)
+    repo.commit()
+    received_at = datetime(2026, 12, 11, 15, 0)
+    assert repo.register_data_reception(study.id, user_id=20, received_at=received_at) is False
+    assert repo.transition_status(study.id, "creado", "en_viaje_a_corea") is True
+    repo.commit()
+    assert repo.register_data_reception(study.id, user_id=20, received_at=received_at) is True
+    repo.commit()
+    loaded = repo.get_study(study.id)
+    assert loaded.status == "en_area_bioinformatica"
+    assert (loaded.data_received_at, loaded.data_received_by_user_id) == (received_at, 20)
+    # Segunda recepción (otro usuario y otra fecha): no pisa el registro ni el estado.
+    assert repo.register_data_reception(study.id, user_id=21, received_at=datetime(2026, 12, 12, 15, 0)) is False
+    repo.commit()
+    loaded = repo.get_study(study.id)
+    assert (loaded.status, loaded.data_received_at, loaded.data_received_by_user_id) == (
+        "en_area_bioinformatica", received_at, 20)
 
 
 def test_budget_and_updates(repo):

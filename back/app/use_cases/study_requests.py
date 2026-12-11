@@ -1,6 +1,7 @@
 """Alta de la solicitud de estudio (EC-10), presupuesto (EC-11) y reanálisis (EC-14)."""
 
 from collections.abc import Iterable
+from datetime import UTC, datetime
 from typing import Any
 
 from app.domain.entities.budget import (
@@ -251,6 +252,36 @@ class StudyRequestService:
         )
         self._repo.commit()
         return budget_to_dict(budget, None)
+
+    def registrar_recepcion_datos(
+        self, study_id: int, actor: AuthenticatedUser
+    ) -> dict[str, Any]:
+        """Recepción administrativa de los datos secuenciados: en viaje -> en bioinformática.
+
+        Una sola recepción: un reintento devuelve el detalle tal como quedó, sin tocar
+        fecha, responsable ni un estado posterior (en análisis o terminado).
+        """
+        if actor.role not in (UserRole.LAB_ADMINISTRATOR, UserRole.SUPER_ADMIN):
+            raise PermissionError(NO_ACCESS_MESSAGE)
+        study = self._study(study_id)
+        if study.data_received_at is not None:
+            return study_detail(self._repo, study)
+        if study.status != StudyStatus.IN_TRANSIT_TO_KOREA:
+            raise StudyRequestConflictError(
+                "Solo se pueden registrar los datos de un estudio en viaje a Corea."
+            )
+        if not self._repo.register_data_reception(
+            study_id, user_id=actor.id, received_at=datetime.now(UTC)
+        ):
+            # Otro pedido ganó la carrera: si ya hay recepción, se devuelve tal como quedó.
+            refreshed = self._study(study_id)
+            if refreshed.data_received_at is not None:
+                return study_detail(self._repo, refreshed)
+            raise StudyRequestConflictError(
+                "Solo se pueden registrar los datos de un estudio en viaje a Corea."
+            )
+        self._repo.commit()
+        return study_detail(self._repo, self._study(study_id))
 
     def obtener_presupuesto(
         self, study_id: int, actor: AuthenticatedUser
