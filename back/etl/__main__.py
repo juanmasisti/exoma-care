@@ -7,8 +7,11 @@ from sqlalchemy.orm import Session
 from app.infrastructure.warehouse.models import EtlRunModel
 from app.infrastructure.warehouse.session import WarehouseBase, warehouse_engine
 from etl.dimensions import cargar_dim_centro, cargar_dim_fecha
+from etl.dimensions_clinica import (
+    cargar_dimensiones_clinicas, contar_dimensiones_clinicas, leer_estudios_clinicos,
+)
 from etl.extract import origen_solo_lectura
-from etl.facts_logistica import cargar_fact_muestra, leer_muestras
+from etl.facts_logistica import cargar_fact_muestra, dia_argentina, leer_muestras
 from etl.staging import copiar_a_staging
 
 # Desde antes del primer dato hasta un año adelante (los turnos futuros también tienen fecha).
@@ -28,10 +31,17 @@ def correr_etl(origen, destino) -> dict:
             tablas = [t for t in WarehouseBase.metadata.sorted_tables if t.name != "etl_runs"]
             WarehouseBase.metadata.drop_all(destino, tables=tablas)
             WarehouseBase.metadata.create_all(destino, tables=tablas)
-            cargar_dim_fecha(session, PRIMER_DIA, date.today() + timedelta(days=365))
+            estudios = leer_estudios_clinicos(session)
+            dias = [dia_argentina(e.created_at) for e in estudios]
+            cargar_dim_fecha(session, min([PRIMER_DIA, *dias]),
+                             max([date.today() + timedelta(days=365), *dias]))
             centros = cargar_dim_centro(session)
+            # Este contexto se pasará a fact_estudio al integrar su cargador.
+            cargar_dimensiones_clinicas(session, estudios)
+            session.flush()
             muestras = leer_muestras(session)
-            filas = {"fact_muestra": cargar_fact_muestra(session, muestras, centros)}
+            filas = {"fact_muestra": cargar_fact_muestra(session, muestras, centros),
+                     **contar_dimensiones_clinicas(session)}
             corrida.status, corrida.detail = "ok", json.dumps(filas)
         except Exception as error:
             session.rollback()

@@ -14,6 +14,12 @@ from etl.__main__ import correr_etl
 
 # Solo las columnas que lee el ETL: staging copia lo que encuentra.
 ESQUEMA = [
+    "CREATE TABLE patients (id INTEGER PRIMARY KEY, fecha_nacimiento DATE, dni TEXT, "
+    "nombre TEXT, clinical_summary TEXT, created_by_physician_id INTEGER)",
+    "CREATE TABLE users (id INTEGER PRIMARY KEY, specialty TEXT, first_name TEXT, email TEXT, password_hash TEXT)",
+    "CREATE TABLE studies (id INTEGER PRIMARY KEY, patient_id INTEGER, physician_id INTEGER, "
+    "created_at DATETIME, codigo_patologia TEXT)",
+    "CREATE TABLE study_pathologies (study_id INTEGER, code TEXT, name TEXT)",
     "CREATE TABLE provinces (id INTEGER PRIMARY KEY, name TEXT)",
     "CREATE TABLE extraction_centers (id INTEGER PRIMARY KEY, name TEXT, city TEXT, province_id INTEGER)",
     "CREATE TABLE appointments (id INTEGER PRIMARY KEY, center_id INTEGER, starts_at DATETIME, status TEXT, "
