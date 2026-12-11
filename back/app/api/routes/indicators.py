@@ -79,3 +79,16 @@ class ResultadosPorPatologiaResponse(BaseModel):
 def resultados_por_patologia(_=Depends(gerencia), filtros: Filtros = Depends(get_filtros),
                              service: IndicatorsService = Depends(get_service)):
     return service.resultados_por_patologia(filtros)
+
+
+class TiemposBioinformaticosResponse(BaseModel):
+    estado: str
+    promedio_horas: float
+    horas_total: float
+    tramos: int
+
+
+@router.get("/tiempos-bioinformaticos", response_model=list[TiemposBioinformaticosResponse])
+def tiempos_bioinformaticos(_=Depends(gerencia), filtros: Filtros = Depends(get_filtros),
+                             service: IndicatorsService = Depends(get_service)):
+    return service.tiempos_bioinformaticos(filtros)

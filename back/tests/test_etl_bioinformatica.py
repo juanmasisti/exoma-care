@@ -42,3 +42,23 @@ def test_fact_estado_bio_tiempos(origen, destino):
         filas = conn.execute(text(
             "SELECT estado, horas FROM fact_estado WHERE entidad = 'estudio' ORDER BY entrada")).all()
     assert [(fila.estado, fila.horas) for fila in filas] == [("en_area_bioinformatica", 24.0), ("en_analisis", 24.0)]
+
+
+def test_gerente_ve_tiempos_bioinformaticos(http):
+    respuesta = http.get("/api/indicadores/tiempos-bioinformaticos", headers=login(http, 1))
+    assert respuesta.status_code == 200
+    assert respuesta.json() == [
+        {"estado": "en_area_bioinformatica", "promedio_horas": 24.0, "horas_total": 24.0, "tramos": 1},
+        {"estado": "en_analisis", "promedio_horas": 24.0, "horas_total": 24.0, "tramos": 1},
+    ]
+
+
+def test_tiempos_bio_filtro_fechas(http):
+    # La etapa en_area entró el 01/12 (ARG) y en_analisis el 02/12: el filtro del 02 deja solo la segunda.
+    respuesta = http.get("/api/indicadores/tiempos-bioinformaticos", headers=login(http, 1),
+                         params={"desde": "2026-12-02", "hasta": "2026-12-02"})
+    assert [fila["estado"] for fila in respuesta.json()] == ["en_analisis"]
+
+
+def test_paciente_no_ve_tiempos_bio(http):
+    assert http.get("/api/indicadores/tiempos-bioinformaticos", headers=login(http, 2)).status_code == 403

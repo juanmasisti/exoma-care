@@ -2,7 +2,8 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.domain.entities.indicators import Filtros, fecha_id
-from app.infrastructure.warehouse.models import DimCentroModel, EtlRunModel, FactMuestraModel, FactResultadoModel
+from app.domain.entities.study import BIOINFORMATICS_STATUSES
+from app.infrastructure.warehouse.models import DimCentroModel, EtlRunModel, FactEstadoModel, FactMuestraModel, FactResultadoModel
 
 
 def contar_si(condicion):
@@ -53,6 +54,19 @@ class SQLAlchemyIndicatorsRepository:
             .group_by(FactResultadoModel.patologia_codigo, FactResultadoModel.patologia_nombre)
             .order_by(FactResultadoModel.patologia_nombre))
         return self._filas(filtrar(consulta, FactResultadoModel.fecha_id, filtros, con_provincia=False))
+
+    def tiempos_bioinformaticos(self, filtros):
+        # Promedio de horas por etapa bioinformática, desde fact_estado (entidad='estudio').
+        # fecha_id es el día de entrada a cada estado; sin centro en estos tramos: sin provincia.
+        consulta = (
+            select(FactEstadoModel.estado.label("estado"),
+                   func.avg(FactEstadoModel.horas).label("promedio_horas"),
+                   func.sum(FactEstadoModel.horas).label("horas_total"),
+                   func.count(FactEstadoModel.horas).label("tramos"))
+            .where(FactEstadoModel.entidad == "estudio",
+                   FactEstadoModel.estado.in_([estado.value for estado in BIOINFORMATICS_STATUSES]))
+            .group_by(FactEstadoModel.estado))
+        return self._filas(filtrar(consulta, FactEstadoModel.fecha_id, filtros, con_provincia=False))
 
     def _filas(self, consulta):
         return [dict(fila._mapping) for fila in self.session.execute(consulta)]

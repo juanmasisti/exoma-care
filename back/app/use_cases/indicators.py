@@ -35,3 +35,12 @@ class IndicatorsService:
         for fila in filas:
             fila["porcentaje"] = porcentaje(fila["positivos"], fila["con_resultado"])
         return filas
+
+    def tiempos_bioinformaticos(self, filtros: Filtros):
+        """Pregunta 5 (parte bio): horas promedio en área bioinformática y en análisis."""
+        orden = ["en_area_bioinformatica", "en_analisis"]
+        filas = self.repository.tiempos_bioinformaticos(filtros)
+        for fila in filas:
+            fila["promedio_horas"] = round(fila["promedio_horas"], 2) if fila["promedio_horas"] is not None else 0.0
+            fila["horas_total"] = round(fila["horas_total"], 2) if fila["horas_total"] is not None else 0.0
+        return sorted(filas, key=lambda fila: orden.index(fila["estado"]) if fila["estado"] in orden else len(orden))
