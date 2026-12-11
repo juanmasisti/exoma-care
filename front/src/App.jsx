@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { Link, Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import Login from './Login.jsx'
 import ChangePassword from './features/auth/ChangePassword.jsx'
 import PatientChat from './features/chatbot/PatientChat.jsx'
@@ -21,15 +21,15 @@ import ListaLotes from './features/logistica/lotes/ListaLotes.jsx'
 import DetalleLote from './features/logistica/lotes/DetalleLote.jsx'
 import { Cupones, NuevaSolicitud, SolicitudDetalle, SolicitudesList } from './features/estudios/index.js'
 import Indicadores from './features/indicadores/Indicadores.jsx'
-import { getSession, setSession, subscribeSession } from './services/session.js'
+import { getSession, subscribeSession } from './services/session.js'
+import { homeFor } from './services/homeRoutes.js'
 
 function App() {
   const session = useSyncExternalStore(subscribeSession, getSession)
   const physician = session?.role === 'treating_physician'
   const bioinformatician = session?.role === 'bioinformatician'
   const superAdmin = session?.role === 'super_admin'
-  const labAdmin = session?.role === 'lab_administrator'
-  const home = superAdmin ? '/super-admin/usuarios' : bioinformatician ? '/bioinformatica/dashboard' : physician ? '/medico/pacientes' : session?.role === 'medical_manager' ? '/catalogo/patologias' : labAdmin ? '/estudios' : '/portal'
+  const home = homeFor(session?.role)
   function roleRoute(roles, page) { return !session ? <Navigate to="/" replace /> : roles.includes(session.role) ? page : <Navigate to={home} replace /> }
   function patientPage(page) { return !session ? <Navigate to="/" replace /> : physician ? page : <Navigate to={home} replace /> }
   function patientPortalPage(page) { return !session ? <Navigate to="/" replace /> : session.role === 'patient' ? page : <Navigate to={home} replace /> }
@@ -59,7 +59,7 @@ function App() {
     <Route path="/cupones" element={roleRoute(['medical_manager', 'treating_physician', 'patient', 'super_admin'], <Cupones session={session} />)} />
     <Route path="/indicadores" element={roleRoute(['medical_manager', 'super_admin'], <Indicadores session={session} />)} />
     <Route path="/catalogo/patologias" element={!session ? <Navigate to="/" replace /> : catalogAccess
-      ? <PathologyCatalog session={session} /> : <Navigate to="/portal" replace />} />
+      ? <PathologyCatalog session={session} /> : <Navigate to={home} replace />} />
     <Route path="/paciente/turnos/reservar" element={!session ? <Navigate to="/" replace /> : session.role === 'patient'
       ? <ReservarTurno session={session} /> : <Navigate to={home} replace />} />
     <Route path="/bioinformatica/dashboard" element={!session ? <Navigate to="/" replace /> : bioinformatician
@@ -70,15 +70,7 @@ function App() {
     <Route path="/paciente/turnos" element={patientPortalPage(<MisTurnos session={session} />)} />
     <Route path="/paciente/estudios/:studyId/turno" element={patientPortalPage(<DiaExtraccion session={session} />)} />
     <Route path="/paciente/estudios/:studyId/seguimiento" element={patientPortalPage(<Seguimiento session={session} />)} />
-    <Route path="*" element={!session ? <Navigate to="/" replace /> : <main style={{ padding: 32 }}>
-      <h1>Sesión iniciada</h1><p>El portal de tu perfil todavía no está disponible en esta entrega.</p>
-      {catalogAccess && <Link to="/catalogo/patologias">Consultar catálogo</Link>}
-      {session.role === 'patient' && <Link to="/paciente/turnos/reservar">Reservar turno de extracción</Link>}
-      {session.role === 'patient' && <p><Link to="/paciente/turnos">Mis turnos</Link></p>}
-      {session.role === 'patient' && <p><Link to="/estudios">Mis estudios</Link></p>}
-      {session.role === 'patient' && <p><Link to="/paciente/consultas">Consultas sobre estudios genéticos</Link></p>}
-      <p><button type="button" onClick={() => setSession(null)}>Cerrar sesión</button></p>
-    </main>} />
+    <Route path="*" element={<Navigate to={home} replace />} />
   </Routes>
 }
 

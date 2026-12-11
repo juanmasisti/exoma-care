@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowRight, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { api, errorMessage } from '../../services/api.js'
 import { setSession } from '../../services/session.js'
+import { homeFor } from '../../services/homeRoutes.js'
 
 function ChangePassword({ session }) {
   const [password, setPassword] = useState('')
@@ -22,7 +23,7 @@ function ChangePassword({ session }) {
     try {
       await api.post('/auth/change-password', { new_password: password })
       setSession({ ...session, must_change_password: false })
-      navigate('/portal', { replace: true })
+      navigate(homeFor(session.role), { replace: true })
     } catch (changeError) {
       setError(errorMessage(changeError))
     } finally {

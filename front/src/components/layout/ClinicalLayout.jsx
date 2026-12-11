@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useSearchParams } from 'react-router-dom'
 import { setSession } from '../../services/session.js'
 import { useSimulatorEnabled } from '../../features/logistica/simulador/api.js'
 import { TRANSPORT_ROLES } from '../../features/logistica/roles.js'
+import { homeFor } from '../../services/homeRoutes.js'
 import './ClinicalLayout.css'
 
 export default function ClinicalLayout({ session, children, pageLabel, bioinformaticsCounts = {} }) {
@@ -36,7 +37,7 @@ export default function ClinicalLayout({ session, children, pageLabel, bioinform
     historial: 'Historial',
   }
   const viewLabel = logisticsView ? logisticsView[0] : simulatorArea ? 'Simular aviso del bot' : studiesArea ? (patient ? 'Mis estudios' : 'Solicitudes de estudio') : couponsArea ? (patient ? 'Mis cupones' : 'Cupones') : superAdmin ? 'Administración de usuarios' : patient ? (chatArea ? 'Consultas' : myAppointmentsArea ? 'Mis turnos' : 'Reservar turno') : bioinformatician ? bioSectionLabels[bioSection] || bioSectionLabels.inicio : patientsArea ? 'Pacientes' : manager ? 'Catálogo de patologías' : 'Validación clínica'
-  const home = superAdmin ? '/super-admin/usuarios' : patient ? '/paciente/turnos/reservar' : bioinformatician ? '/bioinformatica/dashboard' : manager ? '/catalogo/patologias' : labAdmin ? '/estudios' : '/medico/pacientes'
+  const home = homeFor(session.role)
   const viewPath = logisticsView ? logisticsView[1] : simulatorArea ? '/administrativo/simulador-bot' : studiesArea ? '/estudios' : couponsArea ? '/cupones' : superAdmin
     ? home
     : patient
