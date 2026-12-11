@@ -85,8 +85,32 @@ class StudyRequestService:
         codes = _unique_codes(pathology_codes)
         if not self._repo.patient_exists(patient_id):
             raise LookupError("El paciente no existe.")
-        pathologies, genes = await self._pathologies_and_genes(codes, additional_genes)
+        pathologies, genes = await self.preparar_estudio(codes, additional_genes)
+        return self.crear_preparado(
+            physician_id=physician_id,
+            patient_id=patient_id,
+            pathologies=pathologies,
+            genes=genes,
+            include_secondary_findings=include_secondary_findings,
+        )
 
+    async def preparar_estudio(
+        self, pathology_codes: Iterable[str], additional_genes: Iterable[str] = ()
+    ) -> tuple[list[PathologyRef], tuple[GeneRef, ...]]:
+        """Valida patologías y genes contra Apigen sin escribir nada (también lo usa el alta de paciente)."""
+        return await self._pathologies_and_genes(_unique_codes(pathology_codes), additional_genes)
+
+    def crear_preparado(
+        self,
+        *,
+        physician_id: int,
+        patient_id: int,
+        pathologies: list[PathologyRef],
+        genes: tuple[GeneRef, ...],
+        include_secondary_findings: bool,
+        commit: bool = True,
+    ) -> dict[str, Any]:
+        """Crea el estudio ya validado. Con commit=False lo confirma quien abrió la transacción."""
         study = self._repo.create_study(
             patient_id=patient_id,
             physician_id=physician_id,
@@ -94,7 +118,8 @@ class StudyRequestService:
             pathologies=pathologies,
             genes=genes,
         )
-        self._repo.commit()
+        if commit:
+            self._repo.commit()
         return study_detail(self._repo, study)
 
     async def _pathologies_and_genes(

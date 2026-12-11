@@ -44,7 +44,7 @@ class PatientClinicalService:
 
     def save(self, data: PatientData, actor_id: int, physician_scope: int | None,
              patient_id: int | None = None, version: int | None = None,
-             account_password: str | None = None) -> dict:
+             account_password: str | None = None, commit: bool = True) -> dict:
         if patient_id is not None:
             self.get(patient_id, physician_scope)
         data, evaluation = self.evaluate(data)
@@ -57,4 +57,5 @@ class PatientClinicalService:
             patient_id,
             version,
             account_password,
+            commit,
         )

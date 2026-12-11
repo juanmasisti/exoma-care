@@ -6,7 +6,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_database_session, get_enviar_notificacion_use_case
+from app.api.dependencies import get_apigen_client, get_database_session, get_enviar_notificacion_use_case
+from app.domain.entities.study import StudyStatus
+from app.infrastructure.database.study_models import StudyGeneModel, StudyModel
+from app.infrastructure.external_services.errors import ExternalServiceError
+from study_request_fakes import FakeGeneCatalog
 from app.infrastructure.database.models import Paciente, Usuario
 from app.infrastructure.database.catalog_models import PathologyModel, SymptomModel
 from app.infrastructure.database.security import hash_password
@@ -44,9 +48,12 @@ def client(tmp_path, monkeypatch):
     app.dependency_overrides[get_database_session]=database_session
     notifications = FakeNotifications()
     app.dependency_overrides[get_enviar_notificacion_use_case] = lambda: notifications
+    genes = FakeGeneCatalog()
+    app.dependency_overrides[get_apigen_client] = lambda: genes
     try:
         with TestClient(app) as http:
             http.notifications = notifications
+            http.genes = genes
             yield http,engine
     finally:
         app.dependency_overrides.clear()
@@ -203,3 +210,90 @@ def test_patient_data_is_not_available_to_manager_patient_or_anonymous(client):
         assert http.get(f"/api/patients/{patient['id']}",headers=headers).status_code==403
         assert http.get(f"/api/patients/{patient['id']}/history",headers=headers).status_code==403
         assert http.post("/api/patients",headers=headers,json=payload()).status_code==403
+
+
+def initial_study(**fields):
+    return {"pathology_codes": ["FABRY"], "additional_genes": ["EXTRA1"], "include_secondary_findings": True, **fields}
+
+
+def counts(engine):
+    with Session(engine) as session:
+        return (session.scalar(select(func.count()).select_from(Paciente)),
+                session.scalar(select(func.count()).select_from(Usuario).where(Usuario.email == "ana@example.test")),
+                session.scalar(select(func.count()).select_from(StudyModel)))
+
+
+def test_create_without_initial_study_keeps_current_behavior(client):
+    http, engine = client
+    response = http.post("/api/patients", json=payload(), headers=login(http))
+    assert response.status_code == 201
+    assert response.json()["initial_study_id"] is None
+    assert counts(engine) == (1, 1, 0)
+    assert http.genes.gene_lookups == []
+
+
+def test_create_with_initial_study_creates_patient_account_and_study(client):
+    http, engine = client
+    response = http.post("/api/patients", json={**payload(), "initial_study": initial_study()}, headers=login(http))
+    assert response.status_code == 201, response.text
+    study_id = response.json()["initial_study_id"]
+    assert study_id is not None
+    with Session(engine) as session:
+        study = session.get(StudyModel, study_id)
+        assert study.status == StudyStatus.CREATED
+        assert study.patient_id == response.json()["id"]
+        assert study.physician_id == 1
+        assert study.include_secondary_findings is True
+        genes = set(session.scalars(select(StudyGeneModel.symbol).where(StudyGeneModel.study_id == study_id)))
+    assert genes == {"GLA", "EXTRA1"}
+    assert len(http.notifications.messages) == 1
+
+
+def test_initial_study_with_unknown_pathology_saves_nothing(client):
+    http, engine = client
+    response = http.post("/api/patients", json={**payload(), "initial_study": initial_study(pathology_codes=["NO-EXISTE"])}, headers=login(http))
+    assert response.status_code == 422
+    assert "no existe en el catálogo" in response.json()["detail"]
+    assert counts(engine) == (0, 0, 0)
+    assert http.notifications.messages == []
+
+
+def test_initial_study_apigen_failure_saves_nothing(client):
+    http, engine = client
+    async def down():
+        raise ExternalServiceError("Apigen", "Apigen no responde.", 503)
+    http.genes.listar_patologias = down
+    response = http.post("/api/patients", json={**payload(), "initial_study": initial_study()}, headers=login(http))
+    assert response.status_code == 503
+    assert counts(engine) == (0, 0, 0)
+    assert http.notifications.messages == []
+
+
+def test_duplicate_dni_with_initial_study_creates_no_study(client):
+    http, engine = client
+    headers = login(http)
+    assert http.post("/api/patients", json=payload(), headers=headers).status_code == 201
+    other = {**payload(), "email": "otra@example.test", "initial_study": initial_study()}
+    response = http.post("/api/patients", json=other, headers=headers)
+    assert response.status_code == 409
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(StudyModel)) == 0
+        assert session.scalar(select(func.count()).select_from(Paciente)) == 1
+
+
+def test_update_rejects_initial_study(client):
+    http, _ = client
+    headers = login(http)
+    created = http.post("/api/patients", json=payload(), headers=headers).json()
+    body = {**payload(), "version": created["version"], "initial_study": initial_study()}
+    assert http.put(f"/api/patients/{created['id']}", json=body, headers=headers).status_code == 422
+
+
+def test_email_failure_after_commit_keeps_patient_and_initial_study(client):
+    http, engine = client
+    async def fail(_notification):
+        raise ExternalServiceError("Notificaciones", "No responde.", 503)
+    http.notifications.execute = fail
+    response = http.post("/api/patients", json={**payload(), "initial_study": initial_study()}, headers=login(http))
+    assert response.status_code == 503
+    assert counts(engine) == (1, 1, 1)

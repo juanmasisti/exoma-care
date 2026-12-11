@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.api.catalog_dependencies import require_roles
 from app.api.dependencies import get_database_session, get_enviar_notificacion_use_case
+from app.api.study_dependencies import get_study_request_service
+from app.api.study_http import HANDLED_ERRORS, to_http_error
 from app.domain.dtos.notification_dto import NotificacionInput
 from app.domain.entities.clinical_patient import PatientData
 from app.domain.entities.roles import UserRole
@@ -18,6 +20,7 @@ from app.infrastructure.repositories.sqlalchemy_pathology_repository import SQLA
 from app.infrastructure.external_services.errors import ExternalServiceError
 from app.use_cases.patients import ClinicalValidationError, PatientClinicalService
 from app.use_cases.notifications import EnviarNotificacionUseCase
+from app.use_cases.study_requests import StudyRequestService
 
 router = APIRouter(prefix="/api/patients", tags=["pacientes e información clínica"])
 physician = require_roles(UserRole.TREATING_PHYSICIAN)
@@ -42,7 +45,7 @@ class PatientRequest(BaseModel):
     symptom_ids: list[PositiveInt] = Field(default_factory=list, max_length=100)
 
     def to_domain(self):
-        data = self.model_dump(exclude={"version"})
+        data = self.model_dump(exclude={"version", "initial_study"})
         data["pathology_ids"] = tuple(data["pathology_ids"])
         data["symptom_ids"] = tuple(data["symptom_ids"])
         return PatientData(**data)
@@ -50,6 +53,18 @@ class PatientRequest(BaseModel):
 
 class PatientUpdateRequest(PatientRequest):
     version: PositiveInt
+
+
+class InitialStudyRequest(BaseModel):
+    """Solicitud de estudio que la médica carga junto con el alta del paciente (primera consulta)."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    pathology_codes: list[str] = Field(min_length=1, max_length=20)
+    additional_genes: list[str] = Field(default_factory=list, max_length=200)
+    include_secondary_findings: bool = False
+
+
+class PatientCreateRequest(PatientRequest):
+    initial_study: InitialStudyRequest | None = None
 
 
 class PatientSummary(BaseModel):
@@ -94,6 +109,7 @@ class PatientResponse(BaseModel):
     created_at: datetime | None
     updated_at: datetime | None
     clinical_record_complete: bool
+    initial_study_id: int | None = None
 
 
 class EvaluationResponse(BaseModel):
@@ -127,16 +143,50 @@ def evaluate_patient(body: PatientRequest, _actor: AuthenticatedUser = Depends(p
 
 
 @router.post("", response_model=PatientResponse, status_code=201)
-async def create_patient(body: PatientRequest, actor: AuthenticatedUser = Depends(physician),
+async def create_patient(body: PatientCreateRequest, actor: AuthenticatedUser = Depends(physician),
                          service: PatientClinicalService = Depends(get_service),
+                         studies: StudyRequestService = Depends(get_study_request_service),
+                         session: Session = Depends(get_database_session),
                          notifications: EnviarNotificacionUseCase = Depends(get_enviar_notificacion_use_case)):
     temporary_password = secrets.token_urlsafe(18)
+    initial = body.initial_study
+    prepared = None
+    if initial is not None:
+        # Se valida la ficha y se consulta Apigen antes de escribir: si algo falla, no queda nada guardado.
+        try:
+            _, evaluation = service.evaluate(body.to_domain())
+            if not evaluation["valid"]:
+                raise ClinicalValidationError(evaluation["results"])
+        except (ValueError, LookupError) as exc:
+            clinical_error(exc)
+        try:
+            prepared = await studies.preparar_estudio(initial.pathology_codes, initial.additional_genes)
+        except HANDLED_ERRORS as exc:
+            raise to_http_error(exc) from exc
     try:
         patient = service.save(
-            body.to_domain(), actor.id, None, account_password=temporary_password
+            body.to_domain(), actor.id, None, account_password=temporary_password, commit=prepared is None
         )
     except (ValueError, LookupError) as exc:
+        session.rollback()
         clinical_error(exc)
+    patient["initial_study_id"] = None
+    if prepared is not None:
+        pathologies, genes = prepared
+        try:
+            study = studies.crear_preparado(
+                physician_id=actor.id,
+                patient_id=patient["id"],
+                pathologies=pathologies,
+                genes=genes,
+                include_secondary_findings=initial.include_secondary_findings,
+                commit=False,
+            )
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        patient["initial_study_id"] = study["id"]
     message = (
         f"Hola {patient['first_name']},\n\n"
         "Se creó tu cuenta de acceso al portal de Exoma Care.\n"

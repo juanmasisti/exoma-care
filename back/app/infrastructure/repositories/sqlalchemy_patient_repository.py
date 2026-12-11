@@ -82,7 +82,7 @@ class SQLAlchemyPatientRepository:
 
     def save(self, data: PatientData, actor_id: int, snapshot: dict,
              patient_id: int | None, version: int | None,
-             account_password: str | None = None) -> dict:
+             account_password: str | None = None, commit: bool = True) -> dict:
         duplicate = self.session.scalar(select(Paciente.id).where(Paciente.dni == data.dni))
         if duplicate is not None and duplicate != patient_id:
             raise PatientConflict("Ya existe un paciente con ese DNI.")
@@ -130,7 +130,11 @@ class SQLAlchemyPatientRepository:
                     self.session.execute(insert(table), [{"patient_id": patient.id, column: id} for id in ids])
             self.session.add(PatientClinicalRevision(patient_id=patient.id, version=patient.version,
                 changed_by_physician_id=actor_id, changed_at=now, snapshot=snapshot))
-            self.session.commit()
+            # Sin commit, quien llama confirma junto con lo demás (por ejemplo, la solicitud inicial).
+            if commit:
+                self.session.commit()
+            else:
+                self.session.flush()
         except StaleDataError:
             self.session.rollback()
             raise PatientConflict("Otra edición modificó el paciente. Recargá su ficha antes de guardar.") from None
