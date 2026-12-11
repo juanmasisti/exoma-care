@@ -71,6 +71,10 @@ function Login() {
 
     try {
       const user = await login(identifier, password)
+      if (user.must_change_password) {
+        navigate('/cambiar-contrasena', { replace: true })
+        return
+      }
       const destination = user.role === 'bioinformatician' ? '/bioinformatica/dashboard'
         : user.role === 'super_admin' ? '/super-admin/usuarios'
         : user.role === 'treating_physician' ? '/medico/pacientes'

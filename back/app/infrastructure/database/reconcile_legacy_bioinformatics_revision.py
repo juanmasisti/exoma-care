@@ -12,7 +12,7 @@ from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.script import ScriptDirectory
-from sqlalchemy import MetaData, create_engine, inspect, text
+from sqlalchemy import MetaData, String, create_engine, inspect, text
 from sqlalchemy.engine import Connection, make_url
 
 from app.config import BACK_DIR, get_settings
@@ -39,7 +39,10 @@ def _metadata_without(excluded: set[str]) -> MetaData:
     metadata = MetaData()
     for table in Base.metadata.sorted_tables:
         if table.name not in excluded:
-            table.to_metadata(metadata)
+            historical = table.to_metadata(metadata)
+            if table.name == "users":
+                historical._columns.remove(historical.c.must_change_password)
+                historical.c.username.type = String(100)
     return metadata
 
 

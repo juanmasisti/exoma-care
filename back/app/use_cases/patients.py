@@ -43,10 +43,18 @@ class PatientClinicalService:
         return record
 
     def save(self, data: PatientData, actor_id: int, physician_scope: int | None,
-             patient_id: int | None = None, version: int | None = None) -> dict:
+             patient_id: int | None = None, version: int | None = None,
+             account_password: str | None = None) -> dict:
         if patient_id is not None:
             self.get(patient_id, physician_scope)
         data, evaluation = self.evaluate(data)
         if not evaluation["valid"]:
             raise ClinicalValidationError(evaluation["results"])
-        return self.patients.save(data, actor_id, evaluation["snapshot"], patient_id, version)
+        return self.patients.save(
+            data,
+            actor_id,
+            evaluation["snapshot"],
+            patient_id,
+            version,
+            account_password,
+        )

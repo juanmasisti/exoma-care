@@ -1,3 +1,4 @@
+import re
 from datetime import date, timedelta
 
 import pytest
@@ -5,7 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_database_session
+from app.api.dependencies import get_database_session, get_enviar_notificacion_use_case
 from app.infrastructure.database.models import Paciente, Usuario
 from app.infrastructure.database.catalog_models import PathologyModel, SymptomModel
 from app.infrastructure.database.security import hash_password
@@ -13,6 +14,14 @@ from app.infrastructure.database.session import Base
 from app.main import app
 
 TEST_HASH = hash_password("patient-api-test-password")
+
+
+class FakeNotifications:
+    def __init__(self):
+        self.messages = []
+
+    async def execute(self, notification):
+        self.messages.append(notification)
 
 
 @pytest.fixture
@@ -33,8 +42,11 @@ def client(tmp_path, monkeypatch):
         with Session(engine) as session:
             yield session
     app.dependency_overrides[get_database_session]=database_session
+    notifications = FakeNotifications()
+    app.dependency_overrides[get_enviar_notificacion_use_case] = lambda: notifications
     try:
         with TestClient(app) as http:
+            http.notifications = notifications
             yield http,engine
     finally:
         app.dependency_overrides.clear()
@@ -58,7 +70,7 @@ def test_real_login_create_global_read_update_history_and_stale_edit(client):
     assert response.status_code==201,response.text
     patient=response.json()
     assert patient["dni"]=="45000111" and patient["first_name"]=="Ana"
-    assert patient["access_status"]=="pending" and patient["version"]==1
+    assert patient["access_status"]=="linked" and patient["version"]==1
     identifier=patient["id"]
     listed=http.get("/api/patients",headers=doctor2).json()
     assert listed["total"]==1 and listed["items"][0]["id"]==identifier
@@ -98,6 +110,64 @@ def test_family_with_history_and_no_symptoms_is_accepted(client):
     result=http.post("/api/patients",headers=headers,json=body)
     assert result.status_code==201,result.text
     assert all(r["criterion"]=="family_history" for r in result.json()["suspicions"])
+
+
+def test_new_patient_must_change_emailed_password_before_using_portal(client):
+    http, _ = client
+    created = http.post("/api/patients", headers=login(http), json=payload())
+    assert created.status_code == 201, created.text
+    assert created.json()["access_status"] == "linked"
+
+    notification = http.notifications.messages[0]
+    assert notification.destinatarios == ["ana@example.test"]
+    assert "Usuario: ana@example.test" in notification.mensaje
+    temporary_password = re.search(
+        r"Contraseña temporal: ([^\r\n]+)", notification.mensaje
+    ).group(1)
+
+    initial_login = http.post(
+        "/api/auth/login",
+        json={"email": "ana@example.test", "password": temporary_password},
+    )
+    assert initial_login.status_code == 200
+    assert initial_login.json()["must_change_password"] is True
+    assert initial_login.json()["redirect_to"] == "/cambiar-contrasena"
+    initial_headers = {"Authorization": f"Bearer {initial_login.json()['access_token']}"}
+
+    blocked = http.get("/api/patients", headers=initial_headers)
+    assert blocked.status_code == 403
+    assert "cambiar tu contraseña" in blocked.json()["detail"]
+    weak_password = http.post(
+        "/api/auth/change-password",
+        headers=initial_headers,
+        json={"new_password": "cortita"},
+    )
+    assert weak_password.status_code == 422
+    oversized_password = http.post(
+        "/api/auth/change-password",
+        headers=initial_headers,
+        json={"new_password": "Abc123" + "x" * 123},
+    )
+    assert oversized_password.status_code == 422
+
+    changed = http.post(
+        "/api/auth/change-password",
+        headers=initial_headers,
+        json={"new_password": "NuevaClaveSegura42"},
+    )
+    assert changed.status_code == 204
+
+    temporary_login = http.post(
+        "/api/auth/login",
+        json={"email": "ana@example.test", "password": temporary_password},
+    )
+    assert temporary_login.status_code == 401
+    final_login = http.post(
+        "/api/auth/login",
+        json={"email": "ana@example.test", "password": "NuevaClaveSegura42"},
+    )
+    assert final_login.status_code == 200
+    assert final_login.json()["must_change_password"] is False
 
 
 @pytest.mark.parametrize("patch", [{"birth_date":(date.today()+timedelta(days=1)).isoformat()},
