@@ -232,6 +232,24 @@ class SqlAlchemyStudyRequestRepository:
         )
         return result.rowcount == 1
 
+    def register_data_reception(self, study_id, *, user_id, received_at) -> bool:
+        result = self._session.execute(
+            update(StudyModel)
+            .where(
+                StudyModel.id == study_id,
+                StudyModel.status == StudyStatus.IN_TRANSIT_TO_KOREA,
+                StudyModel.data_received_at.is_(None),
+                StudyModel.data_received_by_user_id.is_(None),
+            )
+            .values(
+                status=StudyStatus.IN_BIOINFORMATICS,
+                data_received_at=received_at,
+                data_received_by_user_id=user_id,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        return result.rowcount == 1
+
     def _study(self, study: StudyModel) -> StudyRequest:
         pathologies = self._session.execute(
             select(StudyPathologyModel)
@@ -255,6 +273,8 @@ class SqlAlchemyStudyRequestRepository:
             pathologies=tuple(PathologyRef(p.code, p.name) for p in pathologies),
             genes=tuple(GeneRef(g.symbol, g.origin) for g in genes),
             original_study_id=study.original_study_id,
+            data_received_at=study.data_received_at,
+            data_received_by_user_id=study.data_received_by_user_id,
         )
 
     # --- Presupuesto ---

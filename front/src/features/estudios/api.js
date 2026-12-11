@@ -45,6 +45,11 @@ export async function issueBudget(studyId) {
   return getStudyRequest(studyId)
 }
 
+// --- Recepción administrativa de datos de secuenciación (viaje -> bioinformática) ---
+export async function registerDataReception(studyId) {
+  return (await api.post(`${BASE}/${studyId}/recepcion-datos`)).data
+}
+
 // --- Modalidad de pago, cobertura y pago (EC-13) ---
 export async function listInsurers(search) {
   return (await api.get(`${BASE}/obras-sociales`, { params: search ? { buscar: search } : {} })).data
