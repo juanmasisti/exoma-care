@@ -224,6 +224,20 @@ class StudyRequestService:
             for study in studies
         ]
 
+    def cambiar_estado(
+        self, study_id: int, actor: AuthenticatedUser, status: StudyStatus
+    ) -> dict[str, Any]:
+        if actor.role not in (UserRole.LAB_ADMINISTRATOR, UserRole.SUPER_ADMIN):
+            raise PermissionError(NO_ACCESS_MESSAGE)
+        study = self._study(study_id)
+        if study.status != status:
+            if not self._repo.transition_status(study_id, study.status, status):
+                raise StudyRequestConflictError(
+                    "El estado del estudio cambió mientras se procesaba la solicitud."
+                )
+            self._repo.commit()
+        return study_detail(self._repo, self._study(study_id))
+
     # --- EC-11: presupuesto ---
 
     def emitir_presupuesto(

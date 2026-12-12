@@ -361,3 +361,16 @@ def test_insurance_selection_does_not_require_coupons(client, monkeypatch):
     )
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "pendiente_autorizacion"
+
+
+def test_admin_can_manually_update_study_status(client):
+    study_id = create_study(client)
+    endpoint = f"{BASE}/{study_id}/estado"
+
+    response = client.patch(endpoint, json={"status": "en_analisis"}, headers=as_user("admin"))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "en_analisis"
+    assert client_repo["repo"].get_study(study_id).status == StudyStatus.UNDER_ANALYSIS
+    assert client.patch(endpoint, json={"status": "no_existe"}, headers=as_user("admin")).status_code == 422
+    assert client.patch(endpoint, json={"status": "pagado"}, headers=as_user("physician")).status_code == 403
