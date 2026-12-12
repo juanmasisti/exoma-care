@@ -62,6 +62,8 @@ PAYMENTS_PUBLIC_BACKEND_URL=https://TU-DOMINIO
 
 Solo se habilita ambiente test. No hace falta Public Key en el frontend: se abre la URL de checkout. El prefijo del token por sí solo no identifica el ambiente.
 
+El checkout se abre con `init_point` de la preferencia, en `www.mercadopago.com.ar`, y ahí se inicia sesión con el **comprador de prueba**. Con cuentas de prueba, `sandbox_init_point` no deja iniciar esa sesión. Sigue sin haber dinero real: el vendedor es una cuenta de prueba y la conciliación exige que lo sea cuando el pago llega con `live_mode=true`.
+
 ### Cuentas de prueba
 
 1. En [Mercado Pago Developers](https://www.mercadopago.com.ar/developers/), abrir Tus integraciones y crear una aplicación Checkout Pro.

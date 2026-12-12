@@ -182,8 +182,8 @@ test('sin sesión se redirige al login y no se consulta el catálogo', async () 
 
 test('un paciente no ve ni consulta el catálogo', async () => {
   await render({ ...manager, role: 'patient', rol: 'Paciente' })
-  assert.match(container.textContent, /portal de tu perfil todavía no está disponible/)
-  assert.equal(requests.length, 0)
+  assert.equal(document.querySelector('[data-testid="location"]').textContent, '/estudios')
+  assert.ok(!requests.some((r) => r.url.startsWith('/pathologies')))
 })
 
 

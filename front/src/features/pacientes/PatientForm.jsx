@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, CheckCircle2, FileText, Save, User } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Dna, FileText, Save, User } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import ClinicalLayout from '../../components/layout/ClinicalLayout.jsx'
 import { errorMessage } from '../../services/api.js'
 import { listPathologies } from '../patologias/api.js'
+import { getPathologyCatalog } from '../estudios/api.js'
+import { selectedGenes } from '../estudios/genes.js'
+import SolicitudGenes from '../estudios/SolicitudGenes.jsx'
 import SymptomPicker from '../patologias/SymptomPicker.jsx'
 import { evaluatePatient, getPatient, savePatient } from './api.js'
 import ValidationResults from './ValidationResults.jsx'
@@ -32,6 +35,12 @@ function PatientFormContent({ session }) {
   const [evaluation, setEvaluation] = useState(null)
   const [dictationPending, setDictationPending] = useState(false)
   const alive = useRef(true)
+  // Solicitud de estudio inicial (solo en el alta): se crea junto con el paciente, en la misma operación.
+  const [withStudy, setWithStudy] = useState(!patientId)
+  const [studyCatalog, setStudyCatalog] = useState(null)
+  const [studyCatalogError, setStudyCatalogError] = useState('')
+  const [extraGenes, setExtraGenes] = useState([])
+  const [secondary, setSecondary] = useState(false)
 
   useEffect(() => {
     alive.current = true
@@ -49,8 +58,33 @@ function PatientFormContent({ session }) {
     return () => { active = false; alive.current = false }
   }, [patientId])
 
+  useEffect(() => {
+    if (!withStudy || studyCatalog) return undefined
+    let active = true
+    getPathologyCatalog().then((data) => { if (active) { setStudyCatalog(data); setStudyCatalogError('') } })
+      .catch((failure) => { if (active) setStudyCatalogError(errorMessage(failure)) })
+    return () => { active = false }
+  }, [withStudy, studyCatalog])
+
+  // Código de Apigen de una patología local, con la grafía del catálogo de Apigen.
+  function apigenCode(pathology) {
+    const code = pathology?.apigen_code?.trim().toUpperCase()
+    // Solo cuenta como vinculada si existe en el catálogo de Apigen: un código viejo o mal escrito haría fallar el alta.
+    if (!code || !studyCatalog) return null
+    return studyCatalog.find((item) => item.code.toUpperCase() === code)?.code ?? null
+  }
+
   function change(key, value) { setForm((previous) => ({ ...previous, [key]: value })); setEvaluation(null); setError('') }
   function toggle(id) { change('pathology_ids', form.pathology_ids.includes(id) ? form.pathology_ids.filter((value) => value !== id) : [...form.pathology_ids, id]) }
+  // Las patologías de la solicitud inicial son las sospechas que tienen patología de Apigen vinculada: no se eligen dos veces.
+  const suspected = catalog.filter((pathology) => form.pathology_ids.includes(pathology.id))
+  const studyCodes = [...new Set(suspected.map(apigenCode).filter(Boolean))]
+  const unlinked = suspected.filter((pathology) => !apigenCode(pathology))
+  function initialStudy() {
+    const { extras, totalGenes } = selectedGenes({ catalog: studyCatalog, codes: studyCodes, extraGenes })
+    if (!studyCodes.length || !totalGenes) return null
+    return { pathology_codes: studyCodes, additional_genes: extras, include_secondary_findings: secondary }
+  }
   function body() { const { symptoms, ...values } = form; return { ...values, symptom_ids: symptoms.map((term) => term.id) } }
 
   async function submit(event) {
@@ -58,14 +92,19 @@ function PatientFormContent({ session }) {
     if (dictationPending) { setError('Añadí o descartá el borrador de dictado antes de validar o guardar.'); return }
     if (!form.pathology_ids.length) { setError('Seleccioná al menos una patología sospechada.'); return }
     const action = event.nativeEvent.submitter?.value ?? 'save'
+    const creatingStudy = !patientId && withStudy && action === 'save'
+    const study = creatingStudy ? initialStudy() : null
+    if (creatingStudy && !study) { setError('La solicitud inicial necesita al menos una sospecha con patología de Apigen vinculada y genes, o desmarcá "Crear la solicitud inicial".'); return }
     setBusy(true); setError(''); setEvaluation(null)
     try {
       if (action === 'validate') {
         const result = await evaluatePatient(body())
         if (alive.current) setEvaluation(result)
       } else {
-        const result = await savePatient(patientId, patientId ? { ...body(), version } : body())
-        if (alive.current) navigate(`/medico/pacientes/${result.id}`, { state: { notice: patientId ? 'Información del paciente actualizada.' : 'Paciente registrado. El alta no creó un estudio y su acceso está pendiente de habilitación.' } })
+        const result = await savePatient(patientId, patientId ? { ...body(), version } : study ? { ...body(), initial_study: study } : body())
+        if (!alive.current) return
+        if (result.initial_study_id) navigate(`/estudios/${result.initial_study_id}`, { state: { notice: 'Paciente registrado con su solicitud de estudio inicial.' } })
+        else navigate(`/medico/pacientes/${result.id}`, { state: { notice: patientId ? 'Información del paciente actualizada.' : 'Paciente registrado. El alta no creó un estudio y su acceso está pendiente de habilitación.' } })
       }
     } catch (failure) {
       if (!alive.current) return
@@ -78,7 +117,7 @@ function PatientFormContent({ session }) {
   const heading = patientId ? 'Editar paciente' : 'Alta de paciente'
   return <ClinicalLayout session={session} pageLabel={heading}><section className="patients-page patient-form-page">
     <button type="button" className="patient-back" disabled={busy} onClick={() => navigate(patientId ? `/medico/pacientes/${patientId}` : '/medico/pacientes')}><ArrowLeft size={15} aria-hidden="true" />Volver</button>
-    <header className="patients-header"><div><span className="patients-eyebrow">INFORMACIÓN CLÍNICA</span><h1>{heading}</h1><p>Registrá los datos personales y validá las sospechas antes de guardar. Esta operación no genera un estudio.</p></div></header>
+    <header className="patients-header"><div><span className="patients-eyebrow">INFORMACIÓN CLÍNICA</span><h1>{heading}</h1><p>{patientId ? 'Actualizá los datos personales y validá las sospechas antes de guardar. Esta operación no genera un estudio.' : 'Registrá los datos personales, validá las sospechas y, si corresponde, cargá la solicitud de estudio inicial.'}</p></div></header>
     {error && <div role="alert" className="patient-error">{error}</div>}
     {loading ? <p role="status">Cargando formulario...</p> : <form onSubmit={submit}><fieldset disabled={busy} className="patient-form-fieldset">
       <section className="patient-card"><div className="patient-section-heading"><User size={20} aria-hidden="true" /><h2>1. Información personal y de contacto</h2></div>
@@ -101,6 +140,15 @@ function PatientFormContent({ session }) {
         {evaluation && <div role="status"><p className={evaluation.valid ? 'patient-success' : 'patient-error'}><CheckCircle2 size={17} aria-hidden="true" />{evaluation.valid ? 'Las sospechas cumplen los criterios para guardar.' : 'Revisá las sospechas que no cumplen los criterios.'}</p><ValidationResults results={evaluation.results} /></div>}
         <p className="patient-help">La comprobación valida la coherencia de las sospechas. No establece un diagnóstico.</p>
       </section>
+      {!patientId && <section className="patient-card" aria-labelledby="initial-study-title"><div className="patient-section-heading"><Dna size={20} aria-hidden="true" /><h2 id="initial-study-title">3. Solicitud de estudio inicial</h2></div>
+        <label className="patient-initial-toggle"><input type="checkbox" checked={withStudy} onChange={(event) => { setWithStudy(event.target.checked); setError('') }} /><span>Crear la solicitud inicial</span></label>
+        <p className="patient-help">Se crea junto con el paciente. Si preferís pedirlo después, desmarcá la casilla.</p>
+        {withStudy && <p className="patient-initial-summary">Patologías de la solicitud: {studyCodes.length ? suspected.filter(apigenCode).map((pathology) => pathology.name).join(', ') : 'se toman de las sospechas marcadas en la sección 2.'}</p>}
+        {withStudy && studyCatalog && unlinked.map((pathology) => <p key={pathology.id} className="patient-help" role="status">{pathology.name} no tiene una patología de Apigen vinculada: no suma genes a la solicitud. Podés agregarlos a mano.</p>)}
+      </section>}
+      {!patientId && withStudy && <SolicitudGenes catalog={studyCatalog} catalogError={studyCatalogError} codes={studyCodes} onCodesChange={() => {}}
+        extraGenes={extraGenes} onExtraGenesChange={setExtraGenes} secondary={secondary} onSecondaryChange={setSecondary}
+        firstNumber={4} idPrefix="initial" showPathologies={false} embedded emptyHint="Marcá en la sección 2 una sospecha con patología de Apigen vinculada; sus genes aparecen acá." />}
       {dictationPending && <p className="patient-help" role="status">Añadí o descartá el dictado para habilitar la validación y el guardado.</p>}<div className="patient-form-actions"><span>* Campos obligatorios. El acceso del paciente se habilita por separado.</span><div><button type="submit" value="validate" className="patient-secondary" disabled={busy || dictationPending || !catalog.length}>Validar sospechas</button><button type="submit" value="save" className="patient-primary" disabled={busy || dictationPending || !catalog.length}><Save size={16} aria-hidden="true" />{busy ? 'Procesando...' : patientId ? 'Guardar cambios' : 'Guardar paciente'}</button></div></div>
     </fieldset></form>}
   </section></ClinicalLayout>

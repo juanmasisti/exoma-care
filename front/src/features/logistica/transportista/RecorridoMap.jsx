@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { TILE_OPTIONS, TILE_URL } from '../mapTiles.js'
 
 const LINE = { color: '#5545ef', weight: 3, opacity: 0.8, dashArray: '6 6' }
 
@@ -13,9 +14,7 @@ export default function RecorridoMap({ lab, stops }) {
     Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]).then(([{ default: L }]) => {
       if (!active) return
       map = L.map(element.current)
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map)
+      L.tileLayer(TILE_URL, TILE_OPTIONS).addTo(map)
       const labPoint = [lab.latitude, lab.longitude]
       const points = [labPoint, ...stops.map((stop) => [stop.center.latitude, stop.center.longitude]), labPoint]
       L.polyline(points, LINE).addTo(map)

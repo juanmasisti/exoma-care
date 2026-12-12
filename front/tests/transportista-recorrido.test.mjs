@@ -69,6 +69,8 @@ test('P2: la orden muestra la secuencia fija y solo deja abrir el siguiente', as
   const map = container.querySelector('[aria-label="Mapa del recorrido"]')
   assert.deepEqual([...map.querySelectorAll('.transporte-pin')].map((pin) => pin.textContent), ['LC', '1', '2', '3'])
   assert.equal(map.querySelectorAll('path.leaflet-interactive').length, 1)  // la línea del recorrido
+  assert.doesNotMatch(map.textContent, /CARTO/)
+  assert.ok([...map.querySelectorAll('img.leaflet-tile')].every((tile) => tile.referrerPolicy === 'strict-origin-when-cross-origin'))
 })
 
 test('P3: las muestras van en una tabla con código, volumen y hora de extracción (— si no la hay)', async () => {

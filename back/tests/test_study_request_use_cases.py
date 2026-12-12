@@ -840,3 +840,21 @@ def test_bioinformatics_can_open_the_origin_of_a_reanalysis(w):
     study_id = reanalysis(w, origin_id)["id"]
     assert w.requests.obtener(study_id, BIO)["original_study_id"] == origin_id
     assert w.requests.obtener(origin_id, BIO)["id"] == origin_id
+
+
+def test_preparar_estudio_validates_against_apigen_without_writing(w):
+    pathologies, genes = asyncio.run(w.requests.preparar_estudio(["fabry"], ["extra1"]))
+    assert [p.code for p in pathologies] == ["FABRY"]
+    assert [(g.symbol, g.origin) for g in genes] == [("GLA", "catalogo"), ("EXTRA1", "manual")]
+    assert w.repo.list_studies() == []
+    with pytest.raises(ValueError):
+        asyncio.run(w.requests.preparar_estudio(["NOPE"], []))
+
+
+def test_crear_preparado_without_commit_leaves_transaction_open(w):
+    pathologies, genes = asyncio.run(w.requests.preparar_estudio(["FABRY"], []))
+    before = w.repo.committed()
+    study = w.requests.crear_preparado(physician_id=PHYSICIAN.id, patient_id=1, pathologies=pathologies,
+                                       genes=genes, include_secondary_findings=False, commit=False)
+    assert study["status"] == "creado"
+    assert w.repo.committed() == before
