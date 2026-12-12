@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_database_session
-from app.api.logistics_dependencies import lab_administrator, transporter
+from app.api.logistics_dependencies import lab_administrator, route_viewers, transporter
 from app.api.routes.extraction_centers import get_clock
 from app.api.routes.sample_sets import get_sample_set_assigner
 from app.config import get_settings
@@ -140,7 +140,7 @@ def generate_daily_routes(payload: DailyRouteRequest, response: Response,
 
 
 @router.get("/daily-routes", response_model=list[DailyRouteSummary])
-def list_daily_routes(date: dt.date, _admin: AuthenticatedUser = Depends(lab_administrator),
+def list_daily_routes(date: dt.date, _viewer: AuthenticatedUser = Depends(route_viewers),
                       service: TransportService = Depends(get_service)):
     return service.listar(date)
 

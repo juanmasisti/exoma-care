@@ -29,7 +29,7 @@ function App() {
   const bioinformatician = session?.role === 'bioinformatician'
   const superAdmin = session?.role === 'super_admin'
   const labAdmin = session?.role === 'lab_administrator'
-  const home = superAdmin ? '/super-admin/usuarios' : bioinformatician ? '/bioinformatica/dashboard' : physician ? '/medico/pacientes' : session?.role === 'medical_manager' ? '/catalogo/patologias' : labAdmin ? '/estudios' : '/portal'
+  const home = superAdmin ? '/super-admin/usuarios' : bioinformatician ? '/bioinformatica/dashboard' : physician ? '/medico/pacientes' : session?.role === 'medical_manager' ? '/catalogo/patologias' : labAdmin ? '/estudios' : TRANSPORT_ROLES.includes(session?.role) ? '/transporte' : '/portal'
   function roleRoute(roles, page) { return !session ? <Navigate to="/" replace /> : roles.includes(session.role) ? page : <Navigate to={home} replace /> }
   function patientPage(page) { return !session ? <Navigate to="/" replace /> : physician ? page : <Navigate to={home} replace /> }
   function patientPortalPage(page) { return !session ? <Navigate to="/" replace /> : session.role === 'patient' ? page : <Navigate to={home} replace /> }
