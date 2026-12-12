@@ -31,6 +31,23 @@ class StudyRepository(Protocol):
         fecha_reevaluacion: date | None,
         codigo_patologia: str,
     ) -> bool: ...
+    def save_pathology_result(
+        self,
+        study_id: int,
+        analyst_id: int,
+        variantes_detectadas: list[dict[str, Any]],
+        resultado_diagnostico: str,
+        hallazgos_secundarios: list[dict[str, Any]],
+        fecha_reevaluacion: date | None,
+        codigo_patologia: str,
+        complete: bool,
+    ) -> bool:
+        """Guarda (o reemplaza) el resultado de una patología del estudio.
+
+        Con `complete=False` el estudio sigue en análisis; el primer resultado pedido
+        queda espejado en los campos legacy para lectores de un solo resultado.
+        """
+        ...
     def claim_unassigned_analysis(self, study_id: int, analyst_id: int) -> bool: ...
     def analysis_owner(self, study_id: int) -> int | None: ...
     def bioinformatics_study(self, study_id: int) -> dict[str, Any] | None: ...

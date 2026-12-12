@@ -46,8 +46,18 @@ function studyPathologies(study) {
     .filter((item) => item.code)
 }
 
+function completedCodes(study) {
+  return new Set((study?.results || []).map((item) => String(item.codigo_patologia || '').trim().toUpperCase()))
+}
+
+function pendingPathologies(study) {
+  const done = completedCodes(study)
+  return studyPathologies(study).filter((item) => !done.has(item.code.trim().toUpperCase()))
+}
+
 function initialPathology(study) {
-  return study?.codigo_patologia || studyPathologies(study)[0]?.code || ''
+  if (study?.status === BIOINFORMATICS_COMPLETE) return study.codigo_patologia || ''
+  return pendingPathologies(study)[0]?.code || study?.codigo_patologia || studyPathologies(study)[0]?.code || ''
 }
 
 function sameVariant(a, b) {
@@ -102,6 +112,17 @@ function PatientDetails({ patient }) {
 }
 
 function StudyResult({ study }) {
+  if (Array.isArray(study.results) && study.results.length > 1) {
+    return <div className="bioinformatics-result-details">{study.results.map((result) => <section key={result.codigo_patologia}>
+      <h3>{result.codigo_patologia}</h3>
+      <p><strong>Diagnóstico registrado:</strong> {result.resultado_diagnostico}</p>
+      <ul className="bioinformatics-variant-list">{(result.variantes_detectadas || []).map((variant, index) => <li key={variant.id ?? `${variant.gen}-${variant.hgvs_c}-${index}`}>
+        <strong>{[variant.gen, variant.hgvs_c, variant.proteina].filter(Boolean).join(' · ')}</strong>
+        {variant.clasificacion && <small>{variant.clasificacion}</small>}
+      </li>)}</ul>
+      {result.fecha_reevaluacion && <p><strong>Fecha de reevaluación:</strong> {displayDate(result.fecha_reevaluacion)}</p>}
+    </section>)}</div>
+  }
   return <div className="bioinformatics-result-details">
     {study.codigo_patologia && <p><strong>Código de patología:</strong> {study.codigo_patologia}</p>}
     {study.resultado_diagnostico && <p><strong>Diagnóstico registrado:</strong> {study.resultado_diagnostico}</p>}
@@ -333,6 +354,19 @@ export default function BioinformaticsDashboard({ session }) {
         `/bioinformatica/estudios/${selectedStudy.id}/resultados`,
         { codigo_patologia: pathology.trim(), variantes: selectedVariants },
       )
+      if (data.status !== BIOINFORMATICS_COMPLETE) {
+        // Resultado parcial: quedan patologías pedidas por evaluar en este mismo estudio.
+        const merged = {
+          ...selectedStudy, ...data,
+          genes: studyGenes(data).length ? studyGenes(data) : studyGenes(selectedStudy),
+          pathologies: studyPathologies(data).length ? studyPathologies(data) : studyPathologies(selectedStudy),
+        }
+        setStudies((current) => current.map((item) => item.id === merged.id ? merged : item))
+        setSelectedStudy(merged)
+        setPathology(initialPathology(merged))
+        setNotice(`Resultado parcial del estudio #${data.id} guardado para ${pathology.trim()}. Falta: ${pendingPathologies(merged).map((item) => item.code).join(', ')}.`)
+        return
+      }
       setStudies((current) => current.filter((item) => item.id !== data.id))
       setSelectedStudy(null)
       setSelectedVariants([])
@@ -472,7 +506,7 @@ export default function BioinformaticsDashboard({ session }) {
           </form>
           {(variants.length > 0 || selectedVariants.length > 0) && <form className="bioinformatics-results-form" onSubmit={submitResult}>
             <PatologiaSelect value={pathology} onChange={(event) => setPathology(event.target.value)} required
-              allowedCodes={studyPathologies(selectedStudy).map((item) => item.code)} />
+              allowedCodes={pendingPathologies(selectedStudy).map((item) => item.code)} />
             {selectedVariants.length > 0 && <section>
               <h3>Seleccionadas para guardar</h3>
               <ul className="bioinformatics-variant-list">{selectedVariants.map((variant) => <li key={`${variant.gen}-${variant.hgvs_c}`}>

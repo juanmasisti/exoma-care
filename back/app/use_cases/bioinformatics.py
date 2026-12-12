@@ -263,9 +263,9 @@ class FinalizarAnalisisBioinformaticoUseCase:
                 "Las variantes deben pertenecer a los genes solicitados para este estudio."
             )
         # La patología a evaluar tiene que ser una de las pedidas en la solicitud del estudio.
+        requested_items = self._studies.pathologies_for_study(study_id)
         requested_pathologies = {
-            str(item["code"]).strip().casefold()
-            for item in self._studies.pathologies_for_study(study_id)
+            str(item["code"]).strip().casefold() for item in requested_items
         }
         if requested_pathologies and codigo_patologia.strip().casefold() not in requested_pathologies:
             raise ValueError(
@@ -336,22 +336,44 @@ class FinalizarAnalisisBioinformaticoUseCase:
         ):
             reassessment_date = date.today() + timedelta(days=365)
 
-        if not self._studies.save_bioinformatics_result(
-            study_id=study_id,
-            analyst_id=analyst_id,
-            variantes_detectadas=variantes,
-            resultado_diagnostico=diagnosis,
-            hallazgos_secundarios=findings,
-            fecha_reevaluacion=reassessment_date,
-            codigo_patologia=codigo_patologia,
-        ):
+        # Un resultado por patología pedida: el estudio recién se completa cuando están todas.
+        if requested_items:
+            current = self._studies.bioinformatics_study(study_id) or {}
+            completed = {
+                str(item.get("codigo_patologia", "")).strip().casefold()
+                for item in current.get("results") or []
+            } | {codigo_patologia.strip().casefold()}
+            complete = requested_pathologies <= completed
+            saved = self._studies.save_pathology_result(
+                study_id=study_id,
+                analyst_id=analyst_id,
+                variantes_detectadas=variantes,
+                resultado_diagnostico=diagnosis,
+                hallazgos_secundarios=findings,
+                fecha_reevaluacion=reassessment_date,
+                codigo_patologia=codigo_patologia,
+                complete=complete,
+            )
+        else:
+            complete = True
+            saved = self._studies.save_bioinformatics_result(
+                study_id=study_id,
+                analyst_id=analyst_id,
+                variantes_detectadas=variantes,
+                resultado_diagnostico=diagnosis,
+                hallazgos_secundarios=findings,
+                fecha_reevaluacion=reassessment_date,
+                codigo_patologia=codigo_patologia,
+            )
+        if not saved:
             raise BioinformaticsStudyConflictError(
                 "No se pudo guardar el resultado porque cambió la asignación del estudio."
             )
         study = self._studies.bioinformatics_study(study_id)
         if study is None:
             raise BioinformaticsStudyNotFoundError("El estudio no existe.")
-        await self._notify_result(study_id)
+        if complete:
+            await self._notify_result(study_id)
         return study
 
     async def _notify_result(self, study_id: int) -> None:

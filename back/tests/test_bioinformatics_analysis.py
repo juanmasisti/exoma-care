@@ -519,10 +519,31 @@ class FakeStudyRepository:
         return getattr(self, "owner", None)
 
     def bioinformatics_study(self, study_id):
+        results = list(getattr(self, "results", []))
         if self.current_status == "resultado_disponible":
             result = self.saved or {}
-            return {"id": study_id, "status": self.current_status, **result}
-        return {"id": study_id, "status": self.current_status}
+            return {"id": study_id, "status": self.current_status, "results": results, **result}
+        return {"id": study_id, "status": self.current_status, "results": results}
+
+    def save_pathology_result(
+        self, study_id, analyst_id, variantes_detectadas, resultado_diagnostico,
+        hallazgos_secundarios, fecha_reevaluacion, codigo_patologia, complete,
+    ):
+        entry = {
+            "codigo_patologia": codigo_patologia,
+            "resultado_diagnostico": resultado_diagnostico,
+            "variantes_detectadas": variantes_detectadas,
+            "hallazgos_secundarios": hallazgos_secundarios,
+            "fecha_reevaluacion": fecha_reevaluacion.isoformat() if fecha_reevaluacion else None,
+        }
+        results = [r for r in getattr(self, "results", [])
+                   if r["codigo_patologia"].strip().casefold() != codigo_patologia.strip().casefold()]
+        results.append(entry)
+        self.results = results
+        self.saved = {"id": study_id, **entry}
+        self.owner = analyst_id
+        self.current_status = "resultado_disponible" if complete else "en_analisis"
+        return True
 
     def save_bioinformatics_result(
         self,
@@ -670,6 +691,29 @@ def test_bioinformatics_finalizer_rejects_pathology_not_requested_in_study():
     result = asyncio.run(use_case.execute(10, 4, "pompe", variants))
     assert result["codigo_patologia"] == "pompe"
     assert result["status"] == "resultado_disponible"
+
+
+def test_bioinformatics_finalizer_completes_only_after_all_requested_pathologies():
+    from app.use_cases.bioinformatics import FinalizarAnalisisBioinformaticoUseCase
+
+    repository = FakeStudyRepository()
+    repository.pathologies = [
+        {"code": "POMPE", "name": "Enfermedad de Pompe"},
+        {"code": "FABRY", "name": "Enfermedad de Fabry"},
+    ]
+    notifications = FakeResultNotifications()
+    use_case = FinalizarAnalisisBioinformaticoUseCase(repository, FakeApigen(), notifications)
+    variants = [{"gen": "GAA", "hgvs_c": "c.1A>G", "proteina": "p.1", "clasificacion": "patogenica"}]
+
+    partial = asyncio.run(use_case.execute(10, 4, "POMPE", variants))
+    assert partial["status"] == "en_analisis"
+    assert [r["codigo_patologia"] for r in partial["results"]] == ["POMPE"]
+    assert notifications.calls == []
+
+    complete = asyncio.run(use_case.execute(10, 4, "FABRY", variants))
+    assert complete["status"] == "resultado_disponible"
+    assert [r["codigo_patologia"] for r in complete["results"]] == ["POMPE", "FABRY"]
+    assert len(notifications.calls) == 1
 
 
 def test_bioinformatics_finalizer_only_accepts_positive_with_pathogenic_variant():

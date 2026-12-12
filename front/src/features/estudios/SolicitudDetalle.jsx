@@ -75,6 +75,13 @@ export default function SolicitudDetalle({ session }) {
               <dt>Fecha de reevaluación</dt><dd>{study.result.fecha_reevaluacion}</dd>
             </>}
           </dl>
+          {study.result.results?.length > 1 && <div>
+            <h3>Resultados por patología</h3>
+            {study.result.results.slice(1).map((result) => <div key={result.codigo_patologia}>
+              <p><strong>{result.codigo_patologia}:</strong> {result.resultado_diagnostico || 'No registrado'}</p>
+              <p>{(result.variantes_detectadas || []).map((variant) => `${variant.gen}: ${variant.hgvs_c}`).join(' · ') || 'Sin variantes registradas'}</p>
+            </div>)}
+          </div>}
           <div className="est-result-downloads">
             <button
               type="button"

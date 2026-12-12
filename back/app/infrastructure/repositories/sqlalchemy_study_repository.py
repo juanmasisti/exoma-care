@@ -201,6 +201,24 @@ class SQLAlchemyStudyRepository:
         )
         return [self._study_summary(study) for study in studies]
 
+    @staticmethod
+    def _results_list(study: StudyModel) -> list[dict[str, Any]]:
+        stored = study.result_json if isinstance(study.result_json, dict) else {}
+        results = stored.get("results")
+        if isinstance(results, list) and results:
+            return list(results)
+        if not study.codigo_patologia:
+            return []
+        return [{
+            "codigo_patologia": study.codigo_patologia,
+            "resultado_diagnostico": study.resultado_diagnostico,
+            "variantes_detectadas": study.variantes_detectadas or [],
+            "hallazgos_secundarios": study.hallazgos_secundarios or [],
+            "fecha_reevaluacion": (
+                study.fecha_reevaluacion.isoformat() if study.fecha_reevaluacion else None
+            ),
+        }]
+
     def _study_summary(self, study: StudyModel) -> dict[str, Any]:
         patient = self.session.get(Paciente, study.patient_id)
         if patient is None:
@@ -257,6 +275,7 @@ class SQLAlchemyStudyRepository:
             "original_study_id": study.original_study_id,
             "genes": self.genes_for_study(study.id),
             "pathologies": self.pathologies_for_study(study.id),
+            "results": self._results_list(study),
             "variantes_detectadas": study.variantes_detectadas,
             "resultado_diagnostico": study.resultado_diagnostico,
             "hallazgos_secundarios": study.hallazgos_secundarios,
@@ -300,6 +319,70 @@ class SQLAlchemyStudyRepository:
                 fecha_reevaluacion=fecha_reevaluacion,
                 codigo_patologia=codigo_patologia,
                 result_json=result_json,
+            )
+        )
+        self.session.commit()
+        return result.rowcount == 1
+
+    def save_pathology_result(
+        self,
+        study_id: int,
+        analyst_id: int,
+        variantes_detectadas: list[dict[str, Any]],
+        resultado_diagnostico: str,
+        hallazgos_secundarios: list[dict[str, Any]],
+        fecha_reevaluacion: date | None,
+        codigo_patologia: str,
+        complete: bool,
+    ) -> bool:
+        study = self.session.get(StudyModel, study_id)
+        if study is None:
+            return False
+        self.session.expire(study)
+        entry = {
+            "codigo_patologia": codigo_patologia,
+            "resultado_diagnostico": resultado_diagnostico,
+            "variantes_detectadas": variantes_detectadas,
+            "hallazgos_secundarios": hallazgos_secundarios,
+            "fecha_reevaluacion": (
+                fecha_reevaluacion.isoformat() if fecha_reevaluacion else None
+            ),
+        }
+        normalized = codigo_patologia.strip().casefold()
+        results = [
+            item for item in self._results_list(study)
+            if str(item.get("codigo_patologia", "")).strip().casefold() != normalized
+        ]
+        results.append(entry)
+        # Espejo legacy: primer resultado pedido que ya exista (lectores de un solo resultado).
+        requested = [item["code"] for item in self.pathologies_for_study(study_id)]
+        legacy = next(
+            (item for code in requested for item in results
+             if str(item.get("codigo_patologia", "")).strip().casefold() == code.strip().casefold()),
+            entry,
+        )
+        legacy_fecha = legacy.get("fecha_reevaluacion")
+        if isinstance(legacy_fecha, str):
+            try:
+                legacy_fecha = date.fromisoformat(legacy_fecha)
+            except ValueError:
+                legacy_fecha = None
+        result = self.session.execute(
+            update(StudyModel)
+            .where(
+                StudyModel.id == study_id,
+                StudyModel.status.in_(BIOINFORMATICS_STATUSES),
+                or_(StudyModel.analyst_id.is_(None), StudyModel.analyst_id == analyst_id),
+            )
+            .values(
+                status=StudyStatus.RESULT_AVAILABLE if complete else StudyStatus.UNDER_ANALYSIS,
+                analyst_id=analyst_id,
+                variantes_detectadas=legacy.get("variantes_detectadas") or [],
+                resultado_diagnostico=legacy.get("resultado_diagnostico"),
+                hallazgos_secundarios=legacy.get("hallazgos_secundarios") or [],
+                fecha_reevaluacion=legacy_fecha,
+                codigo_patologia=legacy.get("codigo_patologia"),
+                result_json={"results": results},
             )
         )
         self.session.commit()

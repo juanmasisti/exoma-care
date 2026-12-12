@@ -326,32 +326,37 @@ def _study_result_svg(study: dict[str, Any]) -> str:
         ("EXOMA CARE - Resultado de estudio", 24, True),
         (f"Estudio: {study['id']}", 16, False),
         (f"Paciente: {study.get('patient_name', 'No disponible')}", 16, False),
-        (
-            f"Diagnostico: {study.get('resultado_diagnostico') or 'No disponible'}",
-            18,
-            True,
-        ),
-        ("Variantes detectadas", 18, True),
     ]
-    variants = study.get("variantes_detectadas") or []
-    for variant in variants:
+    results = study.get("results") or [study]
+    for result in results:
+        if len(results) > 1:
+            lines.append((f"Patologia: {result.get('codigo_patologia') or 'No disponible'}", 18, True))
         lines.append(
             (
-                " - ".join(
-                    str(variant.get(field, ""))
-                    for field in ("gen", "hgvs_c", "proteina", "clasificacion")
-                    if variant.get(field)
-                ),
-                14,
-                False,
+                f"Diagnostico: {result.get('resultado_diagnostico') or 'No disponible'}",
+                18,
+                True,
             )
         )
-    lines.append(("Hallazgos secundarios", 18, True))
-    for finding in study.get("hallazgos_secundarios") or []:
-        lines.append((str(finding), 14, False))
-    reassessment = study.get("fecha_reevaluacion")
-    if reassessment:
-        lines.append((f"Fecha de reevaluacion: {reassessment}", 14, False))
+        lines.append(("Variantes detectadas", 18, True))
+        for variant in result.get("variantes_detectadas") or []:
+            lines.append(
+                (
+                    " - ".join(
+                        str(variant.get(field, ""))
+                        for field in ("gen", "hgvs_c", "proteina", "clasificacion")
+                        if variant.get(field)
+                    ),
+                    14,
+                    False,
+                )
+            )
+        lines.append(("Hallazgos secundarios", 18, True))
+        for finding in result.get("hallazgos_secundarios") or []:
+            lines.append((str(finding), 14, False))
+        reassessment = result.get("fecha_reevaluacion")
+        if reassessment:
+            lines.append((f"Fecha de reevaluacion: {reassessment}", 14, False))
 
     row_height = 30
     height = 48 + row_height * len(lines)

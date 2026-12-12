@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 import React, { act, StrictMode } from 'react'
 
 let server, Harness, PatologiaSelect, api, setSession, restoreSession, getSession, root, container, dom, createRoot
-let requests, loginRole, studyPayload, historyPayload, pathologyPayload
+let requests, loginRole, studyPayload, historyPayload, pathologyPayload, postedResults
 
 before(async () => {
   const bootstrap = new Window()
@@ -35,6 +35,7 @@ beforeEach(() => {
   document.body.append(container)
   root = createRoot(container)
   requests = []
+  postedResults = []
   loginRole = 'bioinformatician'
   studyPayload = []
   historyPayload = []
@@ -72,7 +73,17 @@ beforeEach(() => {
     else if (config.url === '/pathologies' || config.url === '/symptoms') data = []
     else if (config.method === 'post' && config.url.endsWith('/resultados')) {
       const payload = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
-      data = { ...studyPayload[0], status: 'resultado_disponible', codigo_patologia: payload.codigo_patologia, variantes_detectadas: payload.variantes }
+      postedResults = [...postedResults.filter((r) => r.codigo_patologia !== payload.codigo_patologia), {
+        codigo_patologia: payload.codigo_patologia, resultado_diagnostico: 'positivo',
+        variantes_detectadas: payload.variantes, hallazgos_secundarios: [], fecha_reevaluacion: null,
+      }]
+      const complete = postedResults.length >= (studyPayload[0].pathologies?.length || 1)
+      data = {
+        ...studyPayload[0], status: complete ? 'resultado_disponible' : 'en_analisis', analyst_id: 7,
+        codigo_patologia: postedResults[0].codigo_patologia, resultado_diagnostico: 'positivo',
+        variantes_detectadas: payload.variantes, hallazgos_secundarios: [], fecha_reevaluacion: null,
+        results: [...postedResults],
+      }
     }
     else throw new Error(`Petición inesperada: ${config.method} ${config.url}`)
     return { data, status: 200, statusText: 'OK', headers: {}, config }
@@ -274,7 +285,7 @@ test('la patología viene precargada del estudio y las variantes se acumulan ent
     analyst_id: null,
     created_at: '2026-10-12T10:30:00Z',
     genes: [{ symbol: 'GAA', origin: 'catalogo' }, { symbol: 'GBA', origin: 'manual' }],
-    pathologies: [{ code: 'POMPE', name: 'Enfermedad de Pompe' }],
+    pathologies: [{ code: 'POMPE', name: 'Enfermedad de Pompe' }, { code: 'FABRY', name: 'Enfermedad de Fabry' }],
     patient: { id: 18, clinical_revision: {}, physician: null },
     variantes_detectadas: null,
     resultado_diagnostico: null,
@@ -303,10 +314,11 @@ test('la patología viene precargada del estudio y las variantes se acumulan ent
   await settle()
   await act(async () => checkboxFor('GAA: c.1A>G').click())
   assert.match(container.textContent, /Seleccionadas: 1/)
-  // La patología viene precargada de la solicitud y el catálogo queda restringido a ella.
+  // La patología viene precargada de la solicitud y el catálogo queda restringido a las pedidas.
   assert.match(document.getElementById('bioinformatics-pathology').value, /POMPE/)
   await act(async () => document.getElementById('bioinformatics-pathology').focus())
-  assert.equal([...container.querySelectorAll('button')].some((b) => b.textContent.includes('Enfermedad de Fabry')), false)
+  assert.equal([...container.querySelectorAll('button')].some((b) => b.textContent.includes('Enfermedad de Pompe (POMPE)')), true)
+  assert.equal([...container.querySelectorAll('button')].some((b) => b.textContent.includes('Enfermedad de Fabry (FABRY)')), true)
 
   const geneSelect = document.getElementById('bioinformatics-gene')
   await act(async () => {
@@ -318,16 +330,29 @@ test('la patología viene precargada del estudio y las variantes se acumulan ent
   await act(async () => checkboxFor('GBA: c.1A>G').click())
   assert.match(container.textContent, /Seleccionadas: 2/)
 
-  const save = [...container.querySelectorAll('button')]
+  const save = () => [...container.querySelectorAll('button')]
     .find((button) => button.textContent.includes('Guardar resultado'))
-  assert.equal(save.disabled, false)
-  await act(async () => save.closest('form').dispatchEvent(new dom.Event('submit', { bubbles: true, cancelable: true })))
-  await settle()
+  const submitResult = async () => {
+    assert.equal(save().disabled, false)
+    await act(async () => save().closest('form').dispatchEvent(new dom.Event('submit', { bubbles: true, cancelable: true })))
+    await settle()
+  }
+  const postedResultsRequests = () => requests.filter(
+    (r) => r.method === 'post' && r.url === '/bioinformatica/estudios/27/resultados')
 
-  const posted = requests.find((r) => r.method === 'post' && r.url === '/bioinformatica/estudios/27/resultados')
-  assert.ok(posted)
-  assert.equal(posted.body.codigo_patologia, 'POMPE')
-  assert.deepEqual(posted.body.variantes.map((variant) => variant.gen), ['GAA', 'GBA'])
+  await submitResult()
+  // Parcial: queda en análisis, precarga la otra patología pedida y conserva las variantes.
+  assert.match(container.textContent, /Resultado parcial del estudio #27 guardado para POMPE\. Falta: FABRY/)
+  assert.match(document.getElementById('bioinformatics-pathology').value, /FABRY/)
+  assert.match(container.textContent, /Seleccionadas: 2/)
+  assert.equal(postedResultsRequests().length, 1)
+  assert.equal(postedResultsRequests()[0].body.codigo_patologia, 'POMPE')
+  assert.deepEqual(postedResultsRequests()[0].body.variantes.map((variant) => variant.gen), ['GAA', 'GBA'])
+
+  await submitResult()
+  assert.equal(postedResultsRequests().length, 2)
+  assert.equal(postedResultsRequests()[1].body.codigo_patologia, 'FABRY')
+  assert.deepEqual(postedResultsRequests()[1].body.variantes.map((variant) => variant.gen), ['GAA', 'GBA'])
 })
 
 test('el historial permite reenviar el aviso del resultado al paciente y al médico', async () => {

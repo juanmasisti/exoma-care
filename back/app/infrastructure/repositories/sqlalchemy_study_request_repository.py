@@ -183,6 +183,20 @@ class SqlAlchemyStudyRequestRepository:
         study = self._session.get(StudyModel, study_id)
         if study is None or study.status != StudyStatus.RESULT_AVAILABLE:
             return None
+        stored = study.result_json if isinstance(study.result_json, dict) else {}
+        results = stored.get("results")
+        if not (isinstance(results, list) and results):
+            results = [{
+                "codigo_patologia": study.codigo_patologia,
+                "resultado_diagnostico": study.resultado_diagnostico,
+                "variantes_detectadas": study.variantes_detectadas or [],
+                "hallazgos_secundarios": study.hallazgos_secundarios or [],
+                "fecha_reevaluacion": (
+                    study.fecha_reevaluacion.isoformat()
+                    if study.fecha_reevaluacion
+                    else None
+                ),
+            }] if study.codigo_patologia else []
         return {
             "status": study.status,
             "codigo_patologia": study.codigo_patologia,
@@ -194,6 +208,7 @@ class SqlAlchemyStudyRequestRepository:
                 if study.fecha_reevaluacion
                 else None
             ),
+            "results": results,
         }
 
     def list_studies(
