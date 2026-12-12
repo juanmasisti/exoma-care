@@ -320,7 +320,7 @@ def test_email_failure_without_initial_study_saves_nothing(client):
 
 
 def test_credentials_email_key_is_unique_per_alta(client):
-    # SQLite reutiliza el id de un paciente borrado: la clave no puede depender solo del id.
+    # Doble resguardo: desde la 0026 el id de un paciente borrado no se reutiliza, y además la clave lleva un token por alta.
     http, engine = client
     headers = login(http)
     first = http.post("/api/patients", json=payload(), headers=headers).json()
@@ -331,10 +331,11 @@ def test_credentials_email_key_is_unique_per_alta(client):
         connection.exec_driver_sql("DELETE FROM patients WHERE id = ?", (first["id"],))
         connection.exec_driver_sql("DELETE FROM users WHERE id = ?", (user_id,))
     second = http.post("/api/patients", json=payload(), headers=headers).json()
-    assert second["id"] == first["id"]
+    assert second["id"] > first["id"]
     keys = [message.idempotency_key for message in http.notifications.messages]
     assert len(keys) == 2 and keys[0] != keys[1]
-    assert all(key.startswith(f"patient-{first['id']}-initial-credentials-") for key in keys)
+    assert keys[0].startswith(f"patient-{first['id']}-initial-credentials-")
+    assert keys[1].startswith(f"patient-{second['id']}-initial-credentials-")
 
 
 def test_create_without_initial_study_does_not_need_apigen_configured(client, monkeypatch):

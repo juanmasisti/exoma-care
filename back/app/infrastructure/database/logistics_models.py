@@ -104,6 +104,7 @@ class SampleModel(Base):
     __table_args__ = (
         Index("uq_samples_study_current", "study_id", unique=True,
               sqlite_where=CURRENT_ONLY, postgresql_where=CURRENT_ONLY),
+        {"sqlite_autoincrement": True},  # ids sin reutilizar: van en claves de idempotencia (migración 0026)
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
