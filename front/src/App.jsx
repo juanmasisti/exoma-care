@@ -19,6 +19,7 @@ import Transportista from './features/logistica/transportista/Transportista.jsx'
 import OrdenesDelDia from './features/logistica/transportista/OrdenesDelDia.jsx'
 import ListaLotes from './features/logistica/lotes/ListaLotes.jsx'
 import DetalleLote from './features/logistica/lotes/DetalleLote.jsx'
+import EstadosEstudios from './features/estudios/EstadosEstudios.jsx'
 import { Cupones, NuevaSolicitud, SolicitudDetalle, SolicitudesList } from './features/estudios/index.js'
 import Indicadores from './features/indicadores/Indicadores.jsx'
 import { getSession, subscribeSession } from './services/session.js'
@@ -52,6 +53,7 @@ function App() {
     <Route path="/estudios/:studyId" element={roleRoute(['treating_physician', 'lab_administrator', 'patient', 'bioinformatician', 'super_admin'], <SolicitudDetalle key={session?.access_token} session={session} />)} />
     <Route path="/estudios/:studyId/reanalisis" element={roleRoute(['treating_physician'], <NuevaSolicitud key="reanalisis" session={session} />)} />
     <Route path="/administrativo/simulador-bot" element={roleRoute(['lab_administrator'], <SimularAviso session={session} />)} />
+    <Route path="/administrativo/estados-estudios" element={roleRoute(['lab_administrator'], <EstadosEstudios session={session} />)} />
     <Route path="/administrativo/ordenes-del-dia" element={roleRoute(['lab_administrator'], <OrdenesDelDia session={session} />)} />
     <Route path="/administrativo/lotes" element={roleRoute(['lab_administrator'], <ListaLotes session={session} />)} />
     <Route path="/administrativo/lotes/:sampleSetId" element={roleRoute(['lab_administrator'], <DetalleLote session={session} />)} />

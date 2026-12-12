@@ -61,6 +61,7 @@ test('homeFor devuelve el inicio de cada rol', () => {
   assert.equal(homeFor('bioinformatician'), '/bioinformatica/dashboard')
   assert.equal(homeFor('medical_manager'), '/catalogo/patologias')
   assert.equal(homeFor('super_admin'), '/super-admin/usuarios')
+  assert.equal(homeFor('transporter'), '/transporte')
   assert.equal(homeFor(undefined), '/')
 })
 

@@ -6,6 +6,7 @@ const HOME_BY_ROLE = {
   bioinformatician: '/bioinformatica/dashboard',
   medical_manager: '/catalogo/patologias',
   super_admin: '/super-admin/usuarios',
+  transporter: '/transporte',
 }
 
 export function homeFor(role) {

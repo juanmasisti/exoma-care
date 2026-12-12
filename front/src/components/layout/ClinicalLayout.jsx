@@ -14,7 +14,7 @@ export default function ClinicalLayout({ session, children, pageLabel, bioinform
   const labAdmin = session.role === 'lab_administrator'
   const transporter = TRANSPORT_ROLES.includes(session.role)
   const physician = session.role === 'treating_physician'
-  const roleLabel = patient ? 'Paciente' : manager ? 'Gerente médico' : bioinformatician ? 'Bioinformático' : superAdmin ? 'Super Admin' : labAdmin ? 'Administrativo' : 'Médico tratante'
+  const roleLabel = patient ? 'Paciente' : manager ? 'Gerente médico' : bioinformatician ? 'Bioinformático' : superAdmin ? 'Super Admin' : labAdmin ? 'Administrativo' : transporter ? 'Transportista' : 'Médico tratante'
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const bioSection = searchParams.get('section') || 'inicio'
@@ -23,6 +23,7 @@ export default function ClinicalLayout({ session, children, pageLabel, bioinform
   const studiesArea = location.pathname.startsWith('/estudios')
   const couponsArea = location.pathname.startsWith('/cupones')
   const simulatorArea = location.pathname === '/administrativo/simulador-bot'
+  const studyStatusesArea = location.pathname === '/administrativo/estados-estudios'
   const transportArea = location.pathname.startsWith('/transporte')
   const routesArea = location.pathname === '/administrativo/ordenes-del-dia'
   const sampleSetsArea = location.pathname.startsWith('/administrativo/lotes')
@@ -36,9 +37,9 @@ export default function ClinicalLayout({ session, children, pageLabel, bioinform
     analisis: 'En análisis',
     historial: 'Historial',
   }
-  const viewLabel = logisticsView ? logisticsView[0] : simulatorArea ? 'Simular aviso del bot' : studiesArea ? (patient ? 'Mis estudios' : 'Solicitudes de estudio') : couponsArea ? (patient ? 'Mis cupones' : 'Cupones') : superAdmin ? 'Administración de usuarios' : patient ? (chatArea ? 'Consultas' : myAppointmentsArea ? 'Mis turnos' : 'Reservar turno') : bioinformatician ? bioSectionLabels[bioSection] || bioSectionLabels.inicio : patientsArea ? 'Pacientes' : manager ? 'Catálogo de patologías' : 'Validación clínica'
+  const viewLabel = logisticsView ? logisticsView[0] : studyStatusesArea ? 'Estados de Estudios' : simulatorArea ? 'Simular aviso del bot' : studiesArea ? (patient ? 'Mis estudios' : 'Solicitudes de estudio') : couponsArea ? (patient ? 'Mis cupones' : 'Cupones') : superAdmin ? 'Administración de usuarios' : patient ? (chatArea ? 'Consultas' : myAppointmentsArea ? 'Mis turnos' : 'Reservar turno') : bioinformatician ? bioSectionLabels[bioSection] || bioSectionLabels.inicio : patientsArea ? 'Pacientes' : manager ? 'Catálogo de patologías' : 'Validación clínica'
   const home = homeFor(session.role)
-  const viewPath = logisticsView ? logisticsView[1] : simulatorArea ? '/administrativo/simulador-bot' : studiesArea ? '/estudios' : couponsArea ? '/cupones' : superAdmin
+  const viewPath = logisticsView ? logisticsView[1] : studyStatusesArea ? '/administrativo/estados-estudios' : simulatorArea ? '/administrativo/simulador-bot' : studiesArea ? '/estudios' : couponsArea ? '/cupones' : superAdmin
     ? home
     : patient
       ? (chatArea ? '/paciente/consultas' : myAppointmentsArea ? '/paciente/turnos' : home)
@@ -57,7 +58,7 @@ export default function ClinicalLayout({ session, children, pageLabel, bioinform
       </Link>
       <div className="clinical-role"><span>Rol activo</span><strong><i aria-hidden="true" />{roleLabel}</strong></div>
       <nav className="clinical-navigation" aria-label="Navegación clínica">
-        <p>{superAdmin ? 'ADMINISTRACIÓN' : patient ? 'PORTAL DEL PACIENTE' : bioinformatician ? 'ANÁLISIS GENÓMICO' : manager ? 'GESTIÓN MÉDICA' : labAdmin ? 'GESTIÓN ADMINISTRATIVA' : 'CONSULTA CLÍNICA'}</p>
+        <p>{superAdmin ? 'ADMINISTRACIÓN' : patient ? 'PORTAL DEL PACIENTE' : bioinformatician ? 'ANÁLISIS GENÓMICO' : manager ? 'GESTIÓN MÉDICA' : labAdmin ? 'GESTIÓN ADMINISTRATIVA' : transporter ? 'LOGÍSTICA' : 'CONSULTA CLÍNICA'}</p>
         {superAdmin && <NavLink to={home} className={({ isActive }) => isActive ? 'clinical-nav-active' : 'clinical-nav-link'}>
           <UserCog size={19} aria-hidden="true" /><span><strong>Usuarios y roles</strong><small>Altas de personal</small></span><ChevronRight size={15} aria-hidden="true" />
         </NavLink>}
@@ -67,6 +68,9 @@ export default function ClinicalLayout({ session, children, pageLabel, bioinform
         {labAdmin && simulatorEnabled && <NavLink to="/administrativo/simulador-bot" className={({ isActive }) => isActive ? 'clinical-nav-active' : 'clinical-nav-link'}>
           <FlaskConical size={19} aria-hidden="true" /><span><strong>Simular aviso del bot</strong><small>SIMULACIÓN para demo</small></span><ChevronRight size={15} aria-hidden="true" />
         </NavLink>}
+        {labAdmin && <NavLink to="/administrativo/estados-estudios" className={({ isActive }) => isActive ? 'clinical-nav-active' : 'clinical-nav-link'}>
+          <ClipboardList size={19} aria-hidden="true" /><span><strong>Estados de Estudios</strong><small>Cambio manual de estado</small></span><ChevronRight size={15} aria-hidden="true" />
+        </NavLink>}
         {labAdmin && <NavLink to="/administrativo/ordenes-del-dia" className={({ isActive }) => isActive ? 'clinical-nav-active' : 'clinical-nav-link'}>
           <RouteIcon size={19} aria-hidden="true" /><span><strong>Órdenes del día</strong><small>Recorridos por provincia</small></span><ChevronRight size={15} aria-hidden="true" />
         </NavLink>}
@@ -74,7 +78,7 @@ export default function ClinicalLayout({ session, children, pageLabel, bioinform
           <Package size={19} aria-hidden="true" /><span><strong>Lotes</strong><small>Armado y envío</small></span><ChevronRight size={15} aria-hidden="true" />
         </NavLink>}
         {transporter && <NavLink to="/transporte" className={({ isActive }) => isActive ? 'clinical-nav-active' : 'clinical-nav-link'}>
-          <Truck size={19} aria-hidden="true" /><span><strong>Recorrido del día</strong><small>PROVISORIO: retiros y llegada</small></span><ChevronRight size={15} aria-hidden="true" />
+          <Truck size={19} aria-hidden="true" /><span><strong>Recorrido del día</strong><small>Retiros y llegada</small></span><ChevronRight size={15} aria-hidden="true" />
         </NavLink>}
         {patient && <NavLink to="/paciente/consultas" className={({ isActive }) => isActive ? 'clinical-nav-active' : 'clinical-nav-link'}>
           <MessageCircle size={19} aria-hidden="true" /><span><strong>Consultas</strong><small>Estudios genéticos y patologías</small></span><ChevronRight size={15} aria-hidden="true" />
@@ -122,8 +126,8 @@ export default function ClinicalLayout({ session, children, pageLabel, bioinform
         </NavLink>}
       </nav>
       <div className="clinical-sidebar-footer">
-        <div className="clinical-profile">        <span className="clinical-avatar" aria-hidden="true">{patient ? 'PA' : manager ? 'GM' : bioinformatician ? 'BI' : superAdmin ? 'SA' : labAdmin ? 'AD' : 'MT'}</span>
-        <span><strong>{roleLabel}</strong><small>{patient ? 'Portal del paciente' : manager ? 'Administración del catálogo' : bioinformatician ? 'Análisis genómico' : superAdmin ? 'Gestión de usuarios' : labAdmin ? 'Gestión administrativa' : 'Gestión clínica'}</small></span>
+        <div className="clinical-profile">        <span className="clinical-avatar" aria-hidden="true">{patient ? 'PA' : manager ? 'GM' : bioinformatician ? 'BI' : superAdmin ? 'SA' : labAdmin ? 'AD' : transporter ? 'TR' : 'MT'}</span>
+        <span><strong>{roleLabel}</strong><small>{patient ? 'Portal del paciente' : manager ? 'Administración del catálogo' : bioinformatician ? 'Análisis genómico' : superAdmin ? 'Gestión de usuarios' : labAdmin ? 'Gestión administrativa' : transporter ? 'Recorrido del día' : 'Gestión clínica'}</small></span>
         </div>
         <p><ShieldCheck size={14} aria-hidden="true" />Acceso según tu perfil</p>
       </div>
