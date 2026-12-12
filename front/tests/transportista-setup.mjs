@@ -14,6 +14,7 @@ export const fake = {}
 export const MONDAY_9 = new Date('2026-11-02T09:00:00-03:00').getTime()
 export const labAdmin = { access_token: 'test-token', role: 'lab_administrator', rol: 'Administrativo' }
 export const patient = { ...labAdmin, role: 'patient', rol: 'Paciente' }
+export const transporter = { ...labAdmin, role: 'transporter', rol: 'Transportista' }
 
 const center = (id, number) => ({ id, name: `Centro DEMO ${number}`, address: `Calle DEMO ${number}`, city: 'La Plata',
   latitude: -34.9 - number / 100, longitude: -57.95 })

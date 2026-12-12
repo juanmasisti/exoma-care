@@ -24,9 +24,11 @@ def audited_roles(*roles: UserRole):
     return authorize
 
 
-# PROVISORIO (decisión 016, antes 009): el administrativo hace de transportista hasta que exista el rol
-# transporter (Camila, EC-03). Cuando exista, se cambia esta línea y TRANSPORT_ROLES del front.
-TRANSPORT_ROLES = (UserRole.LAB_ADMINISTRATOR,)
+# Rol transportista (decisión 016): hace el recorrido del día. El administrativo genera las órdenes pero ya no
+# retira ni registra la llegada. Si cambia, hay que cambiar también TRANSPORT_ROLES del front.
+TRANSPORT_ROLES = (UserRole.TRANSPORTER,)
 transporter = audited_roles(*TRANSPORT_ROLES)
 lab_administrator = audited_roles(UserRole.LAB_ADMINISTRATOR)
+# PROVISORIO (decisión 016): el transportista elige su provincia de las órdenes del día hasta que la tenga su usuario.
+route_viewers = audited_roles(UserRole.LAB_ADMINISTRATOR, *TRANSPORT_ROLES)
 patient = audited_roles(UserRole.PATIENT)

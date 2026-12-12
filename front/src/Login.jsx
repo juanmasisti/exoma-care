@@ -80,6 +80,7 @@ function Login() {
         : user.role === 'treating_physician' ? '/medico/pacientes'
           : user.role === 'medical_manager' ? '/catalogo/patologias'
             : user.role === 'lab_administrator' ? '/estudios'
+            : user.role === 'transporter' ? '/transporte'
             : roleRoutes[user.rol?.toLowerCase()] ?? '/portal'
 
       navigate(destination)

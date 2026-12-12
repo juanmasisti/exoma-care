@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { act } from 'react'
-import { button, calls, choose, click, container, crumb, dom, fake, go, patient, render, summary, text } from './transportista-setup.mjs'
+import { button, calls, choose, click, container, crumb, dom, fake, go, labAdmin, patient, render, summary, text, transporter } from './transportista-setup.mjs'
 
 // Órdenes ya generadas hoy: de acá salen las provincias del selector. Córdoba no tiene detalle (my-route da 404).
 beforeEach(() => {
@@ -17,7 +17,7 @@ const status = () => container.querySelector('main [role="status"]')?.textConten
 const alert = () => container.querySelector('main [role="alert"]')?.textContent
 
 async function start(provinceId = '1') {
-  await render('/transporte')
+  await render('/transporte', transporter)
   await choose(container.querySelector('#transporte-province'), provinceId)
 }
 async function pickUpCenter(stopId) {
@@ -38,7 +38,7 @@ test('P1: elige la provincia y ve el resumen y el siguiente centro', async () =>
 })
 
 test('P1: las provincias salen de las órdenes de hoy, no del turnero', async () => {
-  await render('/transporte')
+  await render('/transporte', transporter)
   assert.deepEqual([...container.querySelectorAll('#transporte-province option')].map((o) => o.textContent),
     ['Elegí tu provincia', 'Buenos Aires', 'Córdoba'])
   assert.deepEqual(calls[0], { url: '/transport/daily-routes', method: 'get', params: { date: '2026-11-02' }, data: undefined })
@@ -48,7 +48,7 @@ test('P1: las provincias salen de las órdenes de hoy, no del turnero', async ()
 
 test('P1: sin órdenes generadas hoy lo dice', async () => {
   fake.routes = {}
-  await render('/transporte')
+  await render('/transporte', transporter)
   assert.match(text(), /Hoy no hay órdenes del día generadas/)
   assert.equal(container.querySelector('#transporte-province'), null)
 })
@@ -240,7 +240,7 @@ test('si falla la recarga después de un retiro, avisa en la pantalla del centro
 })
 
 test('error al cargar la orden permite reintentar', async () => {
-  await render('/transporte')
+  await render('/transporte', transporter)
   fake.networkDown = true
   await choose(container.querySelector('#transporte-province'), '1')
   assert.match(alert(), /Revisá la conexión/)
@@ -250,12 +250,14 @@ test('error al cargar la orden permite reintentar', async () => {
 })
 
 test('sin provincia elegida las pantallas internas vuelven al inicio', async () => {
-  await render('/transporte/a-bordo')
+  await render('/transporte/a-bordo', transporter)
   assert.equal(container.querySelector('h1').textContent, 'Tu recorrido de hoy')
 })
 
-test('el paciente no entra al recorrido', async () => {
-  await render('/transporte', patient)
-  assert.notEqual(container.querySelector('h1')?.textContent, 'Tu recorrido de hoy')
-  assert.ok(!calls.some((call) => call.url.startsWith('/transport/')))
+test('el paciente y el administrativo no entran al recorrido', async () => {
+  for (const session of [patient, labAdmin]) {
+    await render('/transporte', session)
+    assert.notEqual(container.querySelector('h1')?.textContent, 'Tu recorrido de hoy')
+    assert.ok(!calls.some((call) => call.url === '/transport/my-route'))
+  }
 })
