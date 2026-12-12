@@ -223,7 +223,7 @@ def test_migration_history_has_one_unique_head_after_logistics_and_family_integr
     from alembic.script import ScriptDirectory
     config=Config(str(Path(__file__).resolve().parents[1]/"alembic.ini"))
     scripts=ScriptDirectory.from_config(config)
-    assert scripts.get_heads()==["0025"]
+    assert scripts.get_heads()==["0026"]
     assert scripts.get_revision("0004").path.endswith("0004_extraction_centers.py")
     assert scripts.get_revision("0005").down_revision=="0004"
     assert scripts.get_revision("0006").down_revision=="0005"
@@ -247,3 +247,44 @@ def test_migration_history_has_one_unique_head_after_logistics_and_family_integr
     assert scripts.get_revision("0022").down_revision=="0021"
     assert scripts.get_revision("0023").path.endswith("0023_invoices.py")
     assert scripts.get_revision("0023").down_revision=="0022"
+
+
+ID_TABLES = ("users", "patients", "studies", "samples")
+
+
+def test_ids_are_never_reused_after_deleting_the_last_row(tmp_path, monkeypatch):
+    # Las claves de idempotencia de avisos usan estos ids (la referencia de Mercado Pago ya es un UUID): si SQLite
+    # reutiliza el de una fila borrada, el servicio externo rechaza la clave repetida (409).
+    database = tmp_path / "ids.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{database}")
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    command.upgrade(config, "0025")
+    engine = create_engine(f"sqlite:///{database}")
+    with engine.begin() as connection:
+        connection.execute(text("""INSERT INTO users
+            (id, username, role, first_name, last_name, phone, email, password_hash)
+            VALUES (7, 'demo', 'medical_manager', 'Demo', 'Prueba', '000', 'demo@example.test', 'x')"""))
+    command.upgrade(config, "head")
+    with engine.begin() as connection:
+        for table in ID_TABLES:
+            ddl = connection.scalar(text("SELECT sql FROM sqlite_master WHERE type='table' AND name=:t"), {"t": table})
+            assert "AUTOINCREMENT" in ddl, table
+        assert "ck_studies_status_valid" in connection.scalar(text("SELECT sql FROM sqlite_master WHERE name='studies'"))
+        assert connection.scalar(text("SELECT email FROM users WHERE id = 7")) == "demo@example.test"
+        connection.execute(text("DELETE FROM users WHERE id = 7"))
+        connection.execute(text("""INSERT INTO users (username, role, first_name, last_name, phone, email, password_hash)
+            VALUES ('otra', 'medical_manager', 'Otra', 'Prueba', '000', 'otra@example.test', 'x')"""))
+        assert connection.scalar(text("SELECT id FROM users WHERE username = 'otra'")) == 8
+    command.downgrade(config, "0025")
+    with engine.connect() as connection:
+        assert "AUTOINCREMENT" not in connection.scalar(text("SELECT sql FROM sqlite_master WHERE name='users'"))
+        assert connection.scalar(text("SELECT count(*) FROM users")) == 1
+
+
+def test_tables_created_from_models_do_not_reuse_ids():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with engine.connect() as connection:
+        for table in ID_TABLES:
+            ddl = connection.scalar(text("SELECT sql FROM sqlite_master WHERE type='table' AND name=:t"), {"t": table})
+            assert "AUTOINCREMENT" in ddl, table
