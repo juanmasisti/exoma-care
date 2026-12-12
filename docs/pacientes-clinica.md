@@ -32,7 +32,7 @@ Solo en el alta (`POST`), el cuerpo puede traer `initial_study` para crear tambi
 
 Primero se valida la ficha y se consultan las patologías y genes en Apigen. Recién después se guardan el paciente, su cuenta y el estudio, en una sola transacción. Si algo falla (patología o gen desconocido, Apigen caído, DNI duplicado), no queda nada guardado: responde 422, 503/502 o 409, según el caso. `PUT` rechaza `initial_study` con 422.
 
-En el formulario, la sección "Solicitud de estudio inicial" viene marcada por defecto y precarga la patología de Apigen (`apigen_code`) de cada sospecha. Si una sospecha no tiene `apigen_code`, se avisa y la médica la elige a mano. Desde la ficha, **Solicitar estudio** abre la nueva solicitud con el paciente precargado (`/estudios/nuevo?paciente=ID`).
+En el formulario, la sección "Solicitud de estudio inicial" viene marcada por defecto. Sus patologías no se eligen de nuevo: son las sospechas de la sección 2 cuyo `apigen_code` existe en el catálogo de Apigen. Solo se agregan genes adicionales y, si corresponde, hallazgos secundarios. Si una sospecha no tiene `apigen_code` válido, se avisa que no suma genes. El alta sin solicitud inicial no necesita que Apigen esté configurado. Desde la ficha, **Solicitar estudio** abre la nueva solicitud con el paciente precargado (`/estudios/nuevo?paciente=ID`).
 
 ## Preparar y ejecutar (Git Bash)
 

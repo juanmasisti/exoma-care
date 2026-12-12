@@ -10,7 +10,8 @@ let calls, records, rejectSave, conflict
 const doctor = { access_token: 'test-token', role: 'treating_physician', rol: 'Médico' }
 const terms = [1,2,3,4].map((id) => ({ id, code: String(id), label: `Síntoma demo ${id}`, code_system: 'SNOMED' }))
 const catalog = [{ id:1,name:'Enfermedad de Fabry',apigen_code:'fabry',cardinal_symptom:terms[0],secondary_symptoms:[terms[1],terms[2]] },
-  { id:2,name:'Enfermedad de Pompe',cardinal_symptom:terms[3],secondary_symptoms:[] }]
+  { id:2,name:'Enfermedad de Pompe',cardinal_symptom:terms[3],secondary_symptoms:[] },
+  { id:3,name:'Enfermedad desvinculada',apigen_code:'no-existe',cardinal_symptom:terms[3],secondary_symptoms:[] }]
 const studyCatalog = [{ code:'FABRY',name:'Enfermedad de Fabry',genes:['GLA'] },{ code:'POMPE',name:'Enfermedad de Pompe',genes:['GAA'] }]
 const patient = () => ({ id:1,dni:'45000111',first_name:'Ana',last_name:'Prueba',birth_date:'1990-01-01',phone:'000',email:'ana@example.test',clinical_summary:'Resumen ficticio original',suspicion_type:'clinical',family_history:'',pathology_ids:[1],symptom_ids:[1],symptoms:[terms[0]],suspicions:[{pathology_id:1,name:'Enfermedad de Fabry',valid:true,criterion:'cardinal',definition:catalog[0]}],version:1,access_status:'pending',created_by_physician_id:1,clinical_record_complete:true })
 
@@ -254,20 +255,23 @@ function apigenOption(name) {
 function initialGenes() { return [...container.querySelectorAll('[aria-label="Genes seleccionados"] li')].map((li)=>li.textContent.trim()) }
 function location() { return document.querySelector('[data-testid="location"]').textContent }
 
-test('el alta ofrece la solicitud inicial y marca la patología de Apigen de la sospecha',async()=>{
+test('el alta toma las patologías de la solicitud inicial de las sospechas, sin repetir la lista',async()=>{
   await render('/medico/pacientes/nuevo')
   assert.match(container.textContent,/Solicitud de estudio inicial/)
   assert.equal(control('Crear la solicitud inicial').checked,true)
   await click(control('Enfermedad de Fabry'));await settle()
-  assert.equal(apigenOption('Enfermedad de Fabry').checked,true)
+  const apigenPathologies=[...container.querySelectorAll('label.est-option')].filter((l)=>/Enfermedad de/.test(l.textContent))
+  assert.equal(apigenPathologies.length,0)
+  assert.match(container.textContent,/Patologías de la solicitud: Enfermedad de Fabry/)
   assert.deepEqual(initialGenes(),['GLA'])
+  await click(control('Enfermedad de Fabry'))
+  assert.deepEqual(initialGenes(),[])
 })
 
-test('una sospecha sin patología de Apigen avisa y no marca nada',async()=>{
+test('una sospecha sin patología de Apigen avisa y no suma genes',async()=>{
   await render('/medico/pacientes/nuevo')
   await click(control('Enfermedad de Pompe'));await settle()
   assert.match(container.textContent,/Enfermedad de Pompe no tiene una patología de Apigen vinculada/)
-  assert.equal(apigenOption('Enfermedad de Pompe').checked,false)
   assert.deepEqual(initialGenes(),[])
 })
 
@@ -312,4 +316,14 @@ test('la ficha ofrece solicitar un estudio con el paciente precargado',async()=>
   const link=[...container.querySelectorAll('a')].find((a)=>a.textContent.trim()==='Solicitar estudio')
   assert.ok(link,'No se encontró Solicitar estudio')
   assert.equal(link.getAttribute('href'),'/estudios/nuevo?paciente=1')
+})
+
+
+test('un apigen_code que no está en el catálogo de Apigen se trata como no vinculado y no se envía',async()=>{
+  await render('/medico/pacientes/nuevo');await fillPersonal()
+  await click(control('Enfermedad desvinculada'));await change(control('Seleccionar síntomas presentes'),'4')
+  assert.match(container.textContent,/Enfermedad desvinculada no tiene una patología de Apigen vinculada/)
+  await click(button('Guardar paciente'));await settle()
+  assert.match(container.querySelector('[role="alert"]').textContent,/solicitud inicial/)
+  assert.equal(calls.some((c)=>c.url==='/patients'&&c.method==='post'),false)
 })

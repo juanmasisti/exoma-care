@@ -39,7 +39,6 @@ function PatientFormContent({ session }) {
   const [withStudy, setWithStudy] = useState(!patientId)
   const [studyCatalog, setStudyCatalog] = useState(null)
   const [studyCatalogError, setStudyCatalogError] = useState('')
-  const [studyCodes, setStudyCodes] = useState([])
   const [extraGenes, setExtraGenes] = useState([])
   const [secondary, setSecondary] = useState(false)
 
@@ -67,21 +66,20 @@ function PatientFormContent({ session }) {
     return () => { active = false }
   }, [withStudy, studyCatalog])
 
-  // Código de Apigen de una patología local, con la grafía del catálogo de Apigen si ya cargó.
+  // Código de Apigen de una patología local, con la grafía del catálogo de Apigen.
   function apigenCode(pathology) {
     const code = pathology?.apigen_code?.trim().toUpperCase()
-    if (!code) return null
-    return studyCatalog?.find((item) => item.code.toUpperCase() === code)?.code ?? code
+    // Solo cuenta como vinculada si existe en el catálogo de Apigen: un código viejo o mal escrito haría fallar el alta.
+    if (!code || !studyCatalog) return null
+    return studyCatalog.find((item) => item.code.toUpperCase() === code)?.code ?? null
   }
 
   function change(key, value) { setForm((previous) => ({ ...previous, [key]: value })); setEvaluation(null); setError('') }
-  function toggle(id) {
-    const removing = form.pathology_ids.includes(id)
-    change('pathology_ids', removing ? form.pathology_ids.filter((value) => value !== id) : [...form.pathology_ids, id])
-    // La sospecha marca (o desmarca) su patología de Apigen en la solicitud inicial; después se puede ajustar a mano.
-    const code = apigenCode(catalog.find((pathology) => pathology.id === id))
-    if (code) setStudyCodes((codes) => removing ? codes.filter((item) => item !== code) : codes.includes(code) ? codes : [...codes, code])
-  }
+  function toggle(id) { change('pathology_ids', form.pathology_ids.includes(id) ? form.pathology_ids.filter((value) => value !== id) : [...form.pathology_ids, id]) }
+  // Las patologías de la solicitud inicial son las sospechas que tienen patología de Apigen vinculada: no se eligen dos veces.
+  const suspected = catalog.filter((pathology) => form.pathology_ids.includes(pathology.id))
+  const studyCodes = [...new Set(suspected.map(apigenCode).filter(Boolean))]
+  const unlinked = suspected.filter((pathology) => !apigenCode(pathology))
   function initialStudy() {
     const { extras, totalGenes } = selectedGenes({ catalog: studyCatalog, codes: studyCodes, extraGenes })
     if (!studyCodes.length || !totalGenes) return null
@@ -96,7 +94,7 @@ function PatientFormContent({ session }) {
     const action = event.nativeEvent.submitter?.value ?? 'save'
     const creatingStudy = !patientId && withStudy && action === 'save'
     const study = creatingStudy ? initialStudy() : null
-    if (creatingStudy && !study) { setError('Elegí al menos una patología con genes para la solicitud inicial, o desmarcá "Crear la solicitud inicial".'); return }
+    if (creatingStudy && !study) { setError('La solicitud inicial necesita al menos una sospecha con patología de Apigen vinculada y genes, o desmarcá "Crear la solicitud inicial".'); return }
     setBusy(true); setError(''); setEvaluation(null)
     try {
       if (action === 'validate') {
@@ -145,10 +143,12 @@ function PatientFormContent({ session }) {
       {!patientId && <section className="patient-card" aria-labelledby="initial-study-title"><div className="patient-section-heading"><Dna size={20} aria-hidden="true" /><h2 id="initial-study-title">3. Solicitud de estudio inicial</h2></div>
         <label className="patient-initial-toggle"><input type="checkbox" checked={withStudy} onChange={(event) => { setWithStudy(event.target.checked); setError('') }} /><span>Crear la solicitud inicial</span></label>
         <p className="patient-help">Se crea junto con el paciente. Si preferís pedirlo después, desmarcá la casilla.</p>
-        {withStudy && catalog.filter((pathology) => form.pathology_ids.includes(pathology.id) && !apigenCode(pathology)).map((pathology) => <p key={pathology.id} className="patient-help" role="status">{pathology.name} no tiene una patología de Apigen vinculada: elegila a mano si corresponde.</p>)}
+        {withStudy && <p className="patient-initial-summary">Patologías de la solicitud: {studyCodes.length ? suspected.filter(apigenCode).map((pathology) => pathology.name).join(', ') : 'se toman de las sospechas marcadas en la sección 2.'}</p>}
+        {withStudy && studyCatalog && unlinked.map((pathology) => <p key={pathology.id} className="patient-help" role="status">{pathology.name} no tiene una patología de Apigen vinculada: no suma genes a la solicitud. Podés agregarlos a mano.</p>)}
       </section>}
-      {!patientId && withStudy && <SolicitudGenes catalog={studyCatalog} catalogError={studyCatalogError} codes={studyCodes} onCodesChange={setStudyCodes}
-        extraGenes={extraGenes} onExtraGenesChange={setExtraGenes} secondary={secondary} onSecondaryChange={setSecondary} firstNumber={4} idPrefix="initial" />}
+      {!patientId && withStudy && <SolicitudGenes catalog={studyCatalog} catalogError={studyCatalogError} codes={studyCodes} onCodesChange={() => {}}
+        extraGenes={extraGenes} onExtraGenesChange={setExtraGenes} secondary={secondary} onSecondaryChange={setSecondary}
+        firstNumber={4} idPrefix="initial" showPathologies={false} embedded emptyHint="Marcá en la sección 2 una sospecha con patología de Apigen vinculada; sus genes aparecen acá." />}
       {dictationPending && <p className="patient-help" role="status">Añadí o descartá el dictado para habilitar la validación y el guardado.</p>}<div className="patient-form-actions"><span>* Campos obligatorios. El acceso del paciente se habilita por separado.</span><div><button type="submit" value="validate" className="patient-secondary" disabled={busy || dictationPending || !catalog.length}>Validar sospechas</button><button type="submit" value="save" className="patient-primary" disabled={busy || dictationPending || !catalog.length}><Save size={16} aria-hidden="true" />{busy ? 'Procesando...' : patientId ? 'Guardar cambios' : 'Guardar paciente'}</button></div></div>
     </fieldset></form>}
   </section></ClinicalLayout>

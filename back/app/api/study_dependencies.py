@@ -1,6 +1,8 @@
 """Dependencias de FastAPI para solicitudes de estudio, pagos, cupones y reanálisis (EC-10 a EC-14)."""
 
-from fastapi import Depends, HTTPException
+from collections.abc import Callable
+
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import (
@@ -71,6 +73,19 @@ def get_study_request_service(
     notifier: EmailStudyNotifier = Depends(get_study_notifier),
 ) -> StudyRequestService:
     return StudyRequestService(repo, apigen, notifier)
+
+
+def get_study_request_service_factory(
+    request: Request,
+    repo: SqlAlchemyStudyRequestRepository = Depends(get_study_request_repository),
+    notifier: EmailStudyNotifier = Depends(get_study_notifier),
+) -> Callable[[], StudyRequestService]:
+    # Apigen se resuelve recién al usarlo: el alta de paciente sin solicitud inicial no lo necesita
+    # y debe funcionar aunque falten APIGEN_API_KEY o API_GEN_URL. Respeta los overrides de los tests.
+    def build() -> StudyRequestService:
+        apigen = request.app.dependency_overrides.get(get_apigen_client, get_apigen_client)()
+        return StudyRequestService(repo, apigen, notifier)
+    return build
 
 
 def get_study_payment_service(

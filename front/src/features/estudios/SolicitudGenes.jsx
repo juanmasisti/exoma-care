@@ -11,6 +11,7 @@ const NONE = new Set()
 export default function SolicitudGenes({
   catalog, catalogError, codes, onCodesChange, extraGenes, onExtraGenesChange, secondary, onSecondaryChange,
   analyzed = NONE, firstNumber = 2, pathologiesOptional = false, idPrefix = 'est',
+  showPathologies = true, embedded = false, emptyHint,
 }) {
   const [geneInput, setGeneInput] = useState('')
   const [suggestions, setSuggestions] = useState([])
@@ -37,8 +38,9 @@ export default function SolicitudGenes({
     setGeneInput(''); setSuggestions([])
   }
 
-  return <>
-    <section className="est-card" aria-labelledby={`${idPrefix}-path-title`}>
+  const genesNumber = showPathologies ? firstNumber + 1 : firstNumber
+  return <div className={embedded ? 'est-page est-embedded' : undefined} style={embedded ? undefined : { display: 'contents' }}>
+    {showPathologies && <section className="est-card" aria-labelledby={`${idPrefix}-path-title`}>
       <h2 id={`${idPrefix}-path-title`}>{firstNumber}. Patologías sospechadas{pathologiesOptional && ' (opcional)'}</h2>
       {catalogError ? <div role="alert" className="est-error"><p>{catalogError}</p></div>
         : !catalog ? <p role="status" className="est-loading">Cargando catálogo...</p>
@@ -48,12 +50,12 @@ export default function SolicitudGenes({
               <span><strong>{item.name}</strong><small>{item.genes.length ? item.genes.join(', ') : 'Sin genes asociados'}</small></span>
             </label>)}
           </div></fieldset>}
-    </section>
+    </section>}
 
     <section className="est-card" aria-labelledby={`${idPrefix}-genes-title`}>
-      <h2 id={`${idPrefix}-genes-title`}>{firstNumber + 1}. Genes a analizar</h2>
+      <h2 id={`${idPrefix}-genes-title`}>{genesNumber}. Genes a analizar</h2>
       {skippedGenes.length > 0 && <p className="est-help">No se incluyen porque ya se analizaron: {skippedGenes.join(', ')}.</p>}
-      {totalGenes === 0 ? <p className="est-help">{pathologiesOptional ? 'Elegí una patología o agregá al menos un gen que no se haya analizado.' : 'Elegí al menos una patología con genes asociados.'}</p>
+      {totalGenes === 0 ? <p className="est-help">{emptyHint ?? (pathologiesOptional ? 'Elegí una patología o agregá al menos un gen que no se haya analizado.' : 'Elegí al menos una patología con genes asociados.')}</p>
         : <ul className="est-chips" aria-label="Genes seleccionados">
           {catalogGenes.map((gene) => <li key={gene} className="est-chip est-chip-catalog"><Dna size={12} aria-hidden="true" />{gene}</li>)}
           {extras.map((gene) => <li key={gene} className="est-chip">{gene}<button type="button" aria-label={`Quitar ${gene}`} onClick={() => onExtraGenesChange(extraGenes.filter((item) => item !== gene))}><X size={13} aria-hidden="true" /></button></li>)}
@@ -72,5 +74,5 @@ export default function SolicitudGenes({
         <span><strong>Incluir búsqueda de hallazgos secundarios</strong><small>No modifica el precio del presupuesto.</small></span>
       </label>
     </section>
-  </>
+  </div>
 }

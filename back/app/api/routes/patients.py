@@ -1,4 +1,5 @@
 import secrets
+from collections.abc import Callable
 from datetime import date, datetime
 from typing import Literal
 
@@ -8,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.catalog_dependencies import require_roles
 from app.api.dependencies import get_database_session, get_enviar_notificacion_use_case
-from app.api.study_dependencies import get_study_request_service
+from app.api.study_dependencies import get_study_request_service_factory
 from app.api.study_http import HANDLED_ERRORS, to_http_error
 from app.domain.dtos.notification_dto import NotificacionInput
 from app.domain.entities.clinical_patient import PatientData
@@ -145,12 +146,13 @@ def evaluate_patient(body: PatientRequest, _actor: AuthenticatedUser = Depends(p
 @router.post("", response_model=PatientResponse, status_code=201)
 async def create_patient(body: PatientCreateRequest, actor: AuthenticatedUser = Depends(physician),
                          service: PatientClinicalService = Depends(get_service),
-                         studies: StudyRequestService = Depends(get_study_request_service),
+                         study_service: Callable[[], StudyRequestService] = Depends(get_study_request_service_factory),
                          session: Session = Depends(get_database_session),
                          notifications: EnviarNotificacionUseCase = Depends(get_enviar_notificacion_use_case)):
     temporary_password = secrets.token_urlsafe(18)
     initial = body.initial_study
     prepared = None
+    studies = study_service() if initial is not None else None
     if initial is not None:
         # Se valida la ficha y se consulta Apigen antes de escribir: si algo falla, no queda nada guardado.
         try:

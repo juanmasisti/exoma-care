@@ -297,3 +297,15 @@ def test_email_failure_after_commit_keeps_patient_and_initial_study(client):
     response = http.post("/api/patients", json={**payload(), "initial_study": initial_study()}, headers=login(http))
     assert response.status_code == 503
     assert counts(engine) == (1, 1, 1)
+
+
+def test_create_without_initial_study_does_not_need_apigen_configured(client, monkeypatch):
+    http, engine = client
+    import app.api.dependencies as dependencies
+    def unconfigured():
+        raise RuntimeError("Falta APIGEN_API_KEY")
+    monkeypatch.setattr(dependencies, "get_apigen_api_key", unconfigured)
+    app.dependency_overrides.pop(get_apigen_client, None)
+    response = http.post("/api/patients", json=payload(), headers=login(http))
+    assert response.status_code == 201, response.text
+    assert counts(engine) == (1, 1, 0)
