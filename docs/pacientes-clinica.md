@@ -14,7 +14,7 @@ Requiere JWT con rol `treating_physician`. Todos los médicos consultan/editan t
 
 Formulario: `dni`, `first_name`, `last_name`, `birth_date` (AAAA-MM-DD), `phone`, `email`, `clinical_summary`, `suspicion_type` (`clinical` o `family`), `family_history`, `pathology_ids` y `symptom_ids`. Los IDs deben existir en el catálogo. No acepta campos adicionales. Ver esquemas y ejemplos interactivos en `/docs` del backend.
 
-Errores: 401 sin sesión, 403 rol no autorizado, 404 paciente inexistente, 409 DNI duplicado o versión antigua, 422 datos o criterios inválidos. La validación devuelve un resultado por sospecha; guardar exige que todos sean válidos. El alta crea la cuenta del paciente y le envía la contraseña temporal por correo; si el correo falla responde 503, pero el paciente ya quedó guardado.
+Errores: 401 sin sesión, 403 rol no autorizado, 404 paciente inexistente, 409 DNI duplicado o versión antigua, 422 datos o criterios inválidos. La validación devuelve un resultado por sospecha; guardar exige que todos sean válidos. El alta crea la cuenta del paciente y le envía la contraseña temporal por correo antes de confirmar: paciente, cuenta, estudio inicial y correo van juntos. Si el correo falla responde 503 y no queda nada guardado, así que el alta se puede reintentar con el mismo DNI y email. La clave de idempotencia del correo es única por alta (`patient-{id}-initial-credentials-{token}`), porque SQLite reutiliza el id de un paciente borrado y el servicio de avisos rechaza con 409 una clave repetida.
 
 ### Solicitud de estudio inicial
 
@@ -30,7 +30,7 @@ Solo en el alta (`POST`), el cuerpo puede traer `initial_study` para crear tambi
 
 `pathology_codes` son códigos de Apigen (de 1 a 20), `additional_genes` admite hasta 200 símbolos y `include_secondary_findings` vale `false` por defecto. La respuesta agrega `initial_study_id`: el id del estudio creado, en estado `creado`, o `null` si no se pidió. Sin `initial_study`, el alta funciona igual que antes.
 
-Primero se valida la ficha y se consultan las patologías y genes en Apigen. Recién después se guardan el paciente, su cuenta y el estudio, en una sola transacción. Si algo falla (patología o gen desconocido, Apigen caído, DNI duplicado), no queda nada guardado: responde 422, 503/502 o 409, según el caso. `PUT` rechaza `initial_study` con 422.
+Primero se valida la ficha y se consultan las patologías y genes en Apigen. Recién después se guardan el paciente, su cuenta y el estudio, en una sola transacción. Si algo falla (patología o gen desconocido, Apigen caído, DNI duplicado, correo de credenciales), no queda nada guardado: responde 422, 503/502 o 409, según el caso. `PUT` rechaza `initial_study` con 422.
 
 En el formulario, la sección "Solicitud de estudio inicial" viene marcada por defecto. Sus patologías no se eligen de nuevo: son las sospechas de la sección 2 cuyo `apigen_code` existe en el catálogo de Apigen. Solo se agregan genes adicionales y, si corresponde, hallazgos secundarios. Si una sospecha no tiene `apigen_code` válido, se avisa que no suma genes. El alta sin solicitud inicial no necesita que Apigen esté configurado. Desde la ficha, **Solicitar estudio** abre la nueva solicitud con el paciente precargado (`/estudios/nuevo?paciente=ID`).
 
