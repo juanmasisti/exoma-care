@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { errorMessage } from '../../services/api.js'
+import { searchSymptoms } from './api.js'
 import { importTerminology, searchTerminology } from './terminologyApi.js'
 
 export default function SymptomPicker({ label, selected, onChange, multiple = false, excludeIds = [] }) {
@@ -16,10 +17,22 @@ export default function SymptomPicker({ label, selected, onChange, multiple = fa
     const controller = new AbortController()
     const timer = setTimeout(async () => {
       try {
-        const result = query.trim().length >= 3 ? await searchTerminology(query.trim(), controller.signal) : []
-        if (!controller.signal.aborted) setOptions(result)
-      } catch (failure) {
-        if (!controller.signal.aborted) setError(errorMessage(failure))
+        if (query.trim().length < 3) { if (!controller.signal.aborted) setOptions([]); return }
+        // SNOMED en vivo + catálogo local en paralelo: si uno falla, el otro igual ofrece opciones.
+        // (Ej.: "hipotonía" no trae el código del catálogo en SNOMED, pero sí está cargado localmente.)
+        const [remoto, local] = await Promise.allSettled([
+          searchTerminology(query.trim(), controller.signal),
+          searchSymptoms(query.trim(), controller.signal),
+        ])
+        if (controller.signal.aborted) return
+        const porCodigo = new Map()
+        for (const term of [...(remoto.status === 'fulfilled' ? remoto.value : []), ...(local.status === 'fulfilled' ? local.value : [])]) {
+          const key = `${term.code_system}:${term.code}`
+          if (!porCodigo.has(key)) porCodigo.set(key, term)
+        }
+        const result = [...porCodigo.values()]
+        setOptions(result)
+        if (!result.length && remoto.status === 'rejected') setError(errorMessage(remoto.reason))
       } finally {
         if (!controller.signal.aborted) setLoading(false)
       }
@@ -30,6 +43,12 @@ export default function SymptomPicker({ label, selected, onChange, multiple = fa
   async function choose(event) {
     const term = options.find((item) => String(item.code) === event.target.value)
     if (!term) return
+    if (!term.selection_token && term.id) { // término que ya existe en el catálogo local: se usa directo
+      if (!excludeIds.includes(term.id) && !selected.some(item => item.id === term.id)) {
+        onChange(multiple ? [...selected, term] : [term])
+      }
+      return
+    }
     const controller = new AbortController()
     selectionRequest.current?.abort()
     selectionRequest.current = controller
@@ -50,7 +69,7 @@ export default function SymptomPicker({ label, selected, onChange, multiple = fa
   return (
     <fieldset className="term-picker">
       <legend>{label}</legend>
-      <p className="catalog-muted">Buscá síntomas en SNOMED CT escribiendo al menos 3 caracteres.</p>
+      <p className="catalog-muted">Buscá síntomas en el catálogo local o en SNOMED CT escribiendo al menos 3 caracteres.</p>
       <label htmlFor={`${id}-query`}>Buscar {label.toLowerCase()}</label>
       <input id={`${id}-query`} type="search" value={query} maxLength={100} disabled={importing}
         placeholder="Buscar por nombre o código" onChange={event => { resetSearch(); setQuery(event.target.value) }} />
