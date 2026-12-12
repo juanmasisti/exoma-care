@@ -505,8 +505,6 @@ export default function BioinformaticsDashboard({ session }) {
             </button>
           </form>
           {(variants.length > 0 || selectedVariants.length > 0) && <form className="bioinformatics-results-form" onSubmit={submitResult}>
-            <PatologiaSelect value={pathology} onChange={(event) => setPathology(event.target.value)} required
-              allowedCodes={pendingPathologies(selectedStudy).map((item) => item.code)} />
             {selectedVariants.length > 0 && <section>
               <h3>Seleccionadas para guardar</h3>
               <ul className="bioinformatics-variant-list">{selectedVariants.map((variant) => <li key={`${variant.gen}-${variant.hgvs_c}`}>
@@ -519,6 +517,8 @@ export default function BioinformaticsDashboard({ session }) {
                 <span><strong>{variant.gen}: {variant.hgvs_c}</strong><small>{variant.proteina || 'Sin dato proteico'} · {variant.clasificacion}</small></span></label>
             </li>)}</ul>
             <p className="bioinformatics-muted">Seleccionadas: {selectedVariants.length}</p>
+            <PatologiaSelect value={pathology} onChange={(event) => setPathology(event.target.value)} required
+              allowedCodes={pendingPathologies(selectedStudy).map((item) => item.code)} />
             <button type="submit" className="bioinformatics-primary" disabled={!selectedVariants.length || !pathology || busy}>
               {busy ? 'Guardando...' : `Guardar resultado del estudio #${selectedStudy.id}`}
             </button>
