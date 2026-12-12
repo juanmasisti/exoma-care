@@ -4,7 +4,7 @@ import { fetchPatologiasCatalogo } from '../../../services/bioinformaticaService
 
 const PAGE_SIZE = 25
 
-export default function PatologiaSelect({ value, onChange, id = 'bioinformatics-pathology', required = false }) {
+export default function PatologiaSelect({ value, onChange, id = 'bioinformatics-pathology', required = false, allowedCodes = [] }) {
   const [pathologies, setPathologies] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -53,13 +53,18 @@ export default function PatologiaSelect({ value, onChange, id = 'bioinformatics-
     )
   }, [required, value])
 
+  // Con códigos permitidos (los pedidos en el estudio), el catálogo se limita a esos.
+  const basePathologies = useMemo(() => {
+    const allowed = new Set(allowedCodes.map((code) => String(code).trim().toUpperCase()).filter(Boolean))
+    return allowed.size ? pathologies.filter((item) => allowed.has(item.codigo.trim().toUpperCase())) : pathologies
+  }, [pathologies, allowedCodes])
   const filteredPathologies = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase()
-    if (!normalizedQuery) return pathologies
-    return pathologies.filter((item) => (
+    if (!normalizedQuery) return basePathologies
+    return basePathologies.filter((item) => (
       `${item.nombre} ${item.codigo}`.toLocaleLowerCase().includes(normalizedQuery)
     ))
-  }, [pathologies, query])
+  }, [basePathologies, query])
   const pageCount = Math.ceil(filteredPathologies.length / PAGE_SIZE)
   const visiblePathologies = filteredPathologies.slice(
     page * PAGE_SIZE,

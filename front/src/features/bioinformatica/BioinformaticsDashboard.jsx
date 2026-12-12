@@ -37,6 +37,24 @@ function studyGenes(study) {
     .map((gene) => gene.trim()))]
 }
 
+function studyPathologies(study) {
+  if (!Array.isArray(study?.pathologies)) return []
+  return study.pathologies
+    .map((item) => (typeof item === 'string'
+      ? { code: item, name: item }
+      : { code: item?.code || item?.codigo || '', name: item?.name || item?.nombre || item?.code || item?.codigo || '' }))
+    .filter((item) => item.code)
+}
+
+function initialPathology(study) {
+  return study?.codigo_patologia || studyPathologies(study)[0]?.code || ''
+}
+
+function sameVariant(a, b) {
+  if (a?.gen && b?.gen && a?.hgvs_c && b?.hgvs_c) return a.gen === b.gen && a.hgvs_c === b.hgvs_c
+  return a?.id !== undefined && a.id === b?.id
+}
+
 function PatientDetails({ patient }) {
   if (!patient) return <p className="bioinformatics-muted">No hay información del paciente asociada a este estudio.</p>
 
@@ -248,7 +266,7 @@ export default function BioinformaticsDashboard({ session }) {
       }
       setStudies((current) => current.map((item) => item.id === selected.id ? selected : item))
       setSelectedStudy(selected)
-      setPathology(selected.codigo_patologia || '')
+      setPathology(initialPathology(selected))
       setGene(studyGenes(selected)[0] || '')
       setHgvs('')
       setVariants([])
@@ -266,7 +284,7 @@ export default function BioinformaticsDashboard({ session }) {
   function selectStudy(study) {
     const selected = { ...study, genes: studyGenes(study) }
     setSelectedStudy(selected)
-    setPathology(study.codigo_patologia || '')
+    setPathology(initialPathology(selected))
     setGene(selected.genes[0] || '')
     setHgvs('')
     setVariants([])
@@ -285,7 +303,7 @@ export default function BioinformaticsDashboard({ session }) {
     setLoadingVariants(true)
     setError('')
     setNotice('')
-    setSelectedVariants([])
+    // No se limpian las ya seleccionadas: se pueden acumular variantes de varios genes.
     try {
       const { data } = await api.get(`/bioinformatica/estudios/${selectedStudy.id}/variantes`, {
         params: { gen: selectedGene, hgvs_c: hgvs.trim() || undefined, limit: 50, offset: 0 },
@@ -299,8 +317,8 @@ export default function BioinformaticsDashboard({ session }) {
   }
 
   function toggleVariant(variant) {
-    setSelectedVariants((current) => current.some((item) => item.id === variant.id)
-      ? current.filter((item) => item.id !== variant.id)
+    setSelectedVariants((current) => current.some((item) => sameVariant(item, variant))
+      ? current.filter((item) => !sameVariant(item, variant))
       : [...current, variant])
   }
 
@@ -441,7 +459,6 @@ export default function BioinformaticsDashboard({ session }) {
             <select id="bioinformatics-gene" value={gene} onChange={(event) => {
               setGene(event.target.value)
               setVariants([])
-              setSelectedVariants([])
             }} required disabled={!selectedStudyGenes.length}>
               <option value="" disabled>Seleccioná un gen del estudio</option>
               {selectedStudyGenes.map((symbol) => <option key={symbol} value={symbol}>{symbol}</option>)}
@@ -453,10 +470,18 @@ export default function BioinformaticsDashboard({ session }) {
               <Search size={15} aria-hidden="true" />{loadingVariants ? 'Buscando...' : 'Buscar variantes'}
             </button>
           </form>
-          {variants.length > 0 && <form className="bioinformatics-results-form" onSubmit={submitResult}>
-            <PatologiaSelect value={pathology} onChange={(event) => setPathology(event.target.value)} required />
+          {(variants.length > 0 || selectedVariants.length > 0) && <form className="bioinformatics-results-form" onSubmit={submitResult}>
+            <PatologiaSelect value={pathology} onChange={(event) => setPathology(event.target.value)} required
+              allowedCodes={studyPathologies(selectedStudy).map((item) => item.code)} />
+            {selectedVariants.length > 0 && <section>
+              <h3>Seleccionadas para guardar</h3>
+              <ul className="bioinformatics-variant-list">{selectedVariants.map((variant) => <li key={`${variant.gen}-${variant.hgvs_c}`}>
+                <strong>{variant.gen}: {variant.hgvs_c}</strong><small>{variant.proteina || 'Sin dato proteico'} · {variant.clasificacion}</small>
+                <button type="button" onClick={() => toggleVariant(variant)}>Quitar</button>
+              </li>)}</ul>
+            </section>}
             <ul className="bioinformatics-variant-list">{variants.map((variant) => <li key={variant.id}>
-              <label><input type="checkbox" checked={selectedVariants.some((item) => item.id === variant.id)} onChange={() => toggleVariant(variant)} />
+              <label><input type="checkbox" checked={selectedVariants.some((item) => sameVariant(item, variant))} onChange={() => toggleVariant(variant)} />
                 <span><strong>{variant.gen}: {variant.hgvs_c}</strong><small>{variant.proteina || 'Sin dato proteico'} · {variant.clasificacion}</small></span></label>
             </li>)}</ul>
             <p className="bioinformatics-muted">Seleccionadas: {selectedVariants.length}</p>

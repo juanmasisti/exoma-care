@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.domain.entities.study import BIOINFORMATICS_STATUSES, StudyStatus
 from app.infrastructure.database.models import Paciente, Usuario
 from app.infrastructure.database.patient_clinical_models import PatientClinicalRevision
-from app.infrastructure.database.study_models import StudyGeneModel, StudyModel
+from app.infrastructure.database.study_models import StudyGeneModel, StudyModel, StudyPathologyModel
 
 
 class SQLAlchemyStudyRepository:
@@ -172,6 +172,14 @@ class SQLAlchemyStudyRepository:
             )
         )
 
+    def pathologies_for_study(self, study_id: int) -> list[dict[str, Any]]:
+        rows = self.session.scalars(
+            select(StudyPathologyModel)
+            .where(StudyPathologyModel.study_id == study_id)
+            .order_by(StudyPathologyModel.id)
+        ).all()
+        return [{"code": row.code, "name": row.name} for row in rows]
+
     def list_study_history(self, query: str = "") -> list[dict[str, Any]]:
         statement = (
             select(StudyModel)
@@ -248,6 +256,7 @@ class SQLAlchemyStudyRepository:
             # EC-14: un reanálisis reusa el exoma de este estudio (sin muestra nueva).
             "original_study_id": study.original_study_id,
             "genes": self.genes_for_study(study.id),
+            "pathologies": self.pathologies_for_study(study.id),
             "variantes_detectadas": study.variantes_detectadas,
             "resultado_diagnostico": study.resultado_diagnostico,
             "hallazgos_secundarios": study.hallazgos_secundarios,

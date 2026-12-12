@@ -40,7 +40,8 @@ beforeEach(() => {
   historyPayload = []
   pathologyPayload = [{ codigo: 'FABRY', nombre: 'Enfermedad de Fabry' }]
   api.defaults.adapter = async (config) => {
-    requests.push({ url: config.url, method: config.method, params: config.params })
+    const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
+    requests.push({ url: config.url, method: config.method, params: config.params, body })
     let data
     if (config.url === '/auth/login') {
       data = {
@@ -69,6 +70,10 @@ beforeEach(() => {
       data = { mensaje: 'Aviso de resultado reenviado correctamente.' }
     }
     else if (config.url === '/pathologies' || config.url === '/symptoms') data = []
+    else if (config.method === 'post' && config.url.endsWith('/resultados')) {
+      const payload = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
+      data = { ...studyPayload[0], status: 'resultado_disponible', codigo_patologia: payload.codigo_patologia, variantes_detectadas: payload.variantes }
+    }
     else throw new Error(`Petición inesperada: ${config.method} ${config.url}`)
     return { data, status: 200, statusText: 'OK', headers: {}, config }
   }
@@ -253,6 +258,76 @@ test('el análisis consulta Apigen con los genes solicitados por el médico', as
     && request.params.gen === 'GAA'
   )))
   assert.match(container.textContent, /GAA: c\.1A>G/)
+})
+
+test('la patología viene precargada del estudio y las variantes se acumulan entre genes', async () => {
+  pathologyPayload = [
+    { codigo: 'POMPE', nombre: 'Enfermedad de Pompe' },
+    { codigo: 'FABRY', nombre: 'Enfermedad de Fabry' },
+  ]
+  studyPayload = [{
+    id: 27,
+    patient_id: 18,
+    patient_name: 'Paciente almacenado',
+    patient_dni: 'DOC-ALMACENADO',
+    status: 'en_area_bioinformatica',
+    analyst_id: null,
+    created_at: '2026-10-12T10:30:00Z',
+    genes: [{ symbol: 'GAA', origin: 'catalogo' }, { symbol: 'GBA', origin: 'manual' }],
+    pathologies: [{ code: 'POMPE', name: 'Enfermedad de Pompe' }],
+    patient: { id: 18, clinical_revision: {}, physician: null },
+    variantes_detectadas: null,
+    resultado_diagnostico: null,
+    hallazgos_secundarios: null,
+    fecha_reevaluacion: null,
+  }]
+  await act(async () => {
+    setSession({ access_token: 'test-token', role: 'bioinformatician', user_id: 7 })
+    root.render(React.createElement(Harness, {
+      initialEntries: ['/bioinformatica/dashboard?section=disponibles'],
+    }))
+  })
+  await settle()
+
+  const takeStudy = [...container.querySelectorAll('button')]
+    .find((button) => button.textContent.includes('Tomar estudio'))
+  await act(async () => takeStudy.click())
+  await settle()
+
+  const search = () => [...container.querySelectorAll('button')]
+    .find((button) => button.textContent.includes('Buscar variantes'))
+  const checkboxFor = (text) => [...container.querySelectorAll('input[type="checkbox"]')]
+    .find((input) => input.closest('label')?.textContent.includes(text))
+
+  await act(async () => search().click())
+  await settle()
+  await act(async () => checkboxFor('GAA: c.1A>G').click())
+  assert.match(container.textContent, /Seleccionadas: 1/)
+  // La patología viene precargada de la solicitud y el catálogo queda restringido a ella.
+  assert.match(document.getElementById('bioinformatics-pathology').value, /POMPE/)
+  await act(async () => document.getElementById('bioinformatics-pathology').focus())
+  assert.equal([...container.querySelectorAll('button')].some((b) => b.textContent.includes('Enfermedad de Fabry')), false)
+
+  const geneSelect = document.getElementById('bioinformatics-gene')
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.HTMLSelectElement.prototype, 'value').set.call(geneSelect, 'GBA')
+    geneSelect.dispatchEvent(new dom.Event('change', { bubbles: true }))
+  })
+  await act(async () => search().click())
+  await settle()
+  await act(async () => checkboxFor('GBA: c.1A>G').click())
+  assert.match(container.textContent, /Seleccionadas: 2/)
+
+  const save = [...container.querySelectorAll('button')]
+    .find((button) => button.textContent.includes('Guardar resultado'))
+  assert.equal(save.disabled, false)
+  await act(async () => save.closest('form').dispatchEvent(new dom.Event('submit', { bubbles: true, cancelable: true })))
+  await settle()
+
+  const posted = requests.find((r) => r.method === 'post' && r.url === '/bioinformatica/estudios/27/resultados')
+  assert.ok(posted)
+  assert.equal(posted.body.codigo_patologia, 'POMPE')
+  assert.deepEqual(posted.body.variantes.map((variant) => variant.gen), ['GAA', 'GBA'])
 })
 
 test('el historial permite reenviar el aviso del resultado al paciente y al médico', async () => {

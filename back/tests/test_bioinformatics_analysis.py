@@ -457,12 +457,16 @@ class FakeStudyRepository:
         self.claimed = False
         self.saved = None
         self.released = False
+        self.pathologies = []
 
     def status(self, _study_id):
         return self.current_status
 
     def genes_for_study(self, _study_id):
         return []
+
+    def pathologies_for_study(self, _study_id):
+        return list(self.pathologies)
 
     def notification_recipients(self, _study_id):
         return [
@@ -645,6 +649,27 @@ def test_bioinformatics_finalizer_maps_variants_and_schedules_reassessment(monke
     assert len(notifications.calls[0]["destinatarios"]) == 2
     assert notifications.calls[0]["study_id"] == 10
     assert "variantes" not in notifications.calls[0]["mensaje"]
+
+
+def test_bioinformatics_finalizer_rejects_pathology_not_requested_in_study():
+    from app.use_cases.bioinformatics import FinalizarAnalisisBioinformaticoUseCase
+
+    repository = FakeStudyRepository()
+    repository.pathologies = [{"code": "POMPE", "name": "Enfermedad de Pompe"}]
+    use_case = FinalizarAnalisisBioinformaticoUseCase(
+        repository, FakeApigen(), FakeResultNotifications()
+    )
+    variants = [{"gen": "GAA", "hgvs_c": "c.1A>G", "proteina": "p.1", "clasificacion": "patogenica"}]
+
+    with pytest.raises(ValueError, match="no está entre las patologías solicitadas"):
+        asyncio.run(use_case.execute(10, 4, "FABRY", variants))
+    # El rechazo ocurre antes de tomar el estudio: sin efectos.
+    assert repository.claimed is False
+    assert repository.current_status == "en_area_bioinformatica"
+
+    result = asyncio.run(use_case.execute(10, 4, "pompe", variants))
+    assert result["codigo_patologia"] == "pompe"
+    assert result["status"] == "resultado_disponible"
 
 
 def test_bioinformatics_finalizer_only_accepts_positive_with_pathogenic_variant():

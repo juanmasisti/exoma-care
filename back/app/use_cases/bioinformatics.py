@@ -262,6 +262,15 @@ class FinalizarAnalisisBioinformaticoUseCase:
             raise ValueError(
                 "Las variantes deben pertenecer a los genes solicitados para este estudio."
             )
+        # La patología a evaluar tiene que ser una de las pedidas en la solicitud del estudio.
+        requested_pathologies = {
+            str(item["code"]).strip().casefold()
+            for item in self._studies.pathologies_for_study(study_id)
+        }
+        if requested_pathologies and codigo_patologia.strip().casefold() not in requested_pathologies:
+            raise ValueError(
+                "La patología elegida no está entre las patologías solicitadas para este estudio."
+            )
         current_status = self._studies.status(study_id)
         if current_status is None:
             raise BioinformaticsStudyNotFoundError("El estudio no existe.")
