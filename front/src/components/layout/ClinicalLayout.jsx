@@ -22,6 +22,7 @@ export default function ClinicalLayout({ session, children, pageLabel, bioinform
   const studiesArea = location.pathname.startsWith('/estudios')
   const couponsArea = location.pathname.startsWith('/cupones')
   const simulatorArea = location.pathname === '/administrativo/simulador-bot'
+  const studyStatusesArea = location.pathname === '/administrativo/estados-estudios'
   const transportArea = location.pathname.startsWith('/transporte')
   const routesArea = location.pathname === '/administrativo/ordenes-del-dia'
   const sampleSetsArea = location.pathname.startsWith('/administrativo/lotes')
@@ -35,9 +36,9 @@ export default function ClinicalLayout({ session, children, pageLabel, bioinform
     analisis: 'En análisis',
     historial: 'Historial',
   }
-  const viewLabel = logisticsView ? logisticsView[0] : simulatorArea ? 'Simular aviso del bot' : studiesArea ? (patient ? 'Mis estudios' : 'Solicitudes de estudio') : couponsArea ? (patient ? 'Mis cupones' : 'Cupones') : superAdmin ? 'Administración de usuarios' : patient ? (chatArea ? 'Consultas' : myAppointmentsArea ? 'Mis turnos' : 'Reservar turno') : bioinformatician ? bioSectionLabels[bioSection] || bioSectionLabels.inicio : patientsArea ? 'Pacientes' : manager ? 'Catálogo de patologías' : 'Validación clínica'
+  const viewLabel = logisticsView ? logisticsView[0] : studyStatusesArea ? 'Estados de Estudios' : simulatorArea ? 'Simular aviso del bot' : studiesArea ? (patient ? 'Mis estudios' : 'Solicitudes de estudio') : couponsArea ? (patient ? 'Mis cupones' : 'Cupones') : superAdmin ? 'Administración de usuarios' : patient ? (chatArea ? 'Consultas' : myAppointmentsArea ? 'Mis turnos' : 'Reservar turno') : bioinformatician ? bioSectionLabels[bioSection] || bioSectionLabels.inicio : patientsArea ? 'Pacientes' : manager ? 'Catálogo de patologías' : 'Validación clínica'
   const home = superAdmin ? '/super-admin/usuarios' : patient ? '/paciente/turnos/reservar' : bioinformatician ? '/bioinformatica/dashboard' : manager ? '/catalogo/patologias' : labAdmin ? '/estudios' : transporter ? '/transporte' : '/medico/pacientes'
-  const viewPath = logisticsView ? logisticsView[1] : simulatorArea ? '/administrativo/simulador-bot' : studiesArea ? '/estudios' : couponsArea ? '/cupones' : superAdmin
+  const viewPath = logisticsView ? logisticsView[1] : studyStatusesArea ? '/administrativo/estados-estudios' : simulatorArea ? '/administrativo/simulador-bot' : studiesArea ? '/estudios' : couponsArea ? '/cupones' : superAdmin
     ? home
     : patient
       ? (chatArea ? '/paciente/consultas' : myAppointmentsArea ? '/paciente/turnos' : home)
@@ -65,6 +66,9 @@ export default function ClinicalLayout({ session, children, pageLabel, bioinform
         </NavLink>}
         {labAdmin && simulatorEnabled && <NavLink to="/administrativo/simulador-bot" className={({ isActive }) => isActive ? 'clinical-nav-active' : 'clinical-nav-link'}>
           <FlaskConical size={19} aria-hidden="true" /><span><strong>Simular aviso del bot</strong><small>SIMULACIÓN para demo</small></span><ChevronRight size={15} aria-hidden="true" />
+        </NavLink>}
+        {labAdmin && <NavLink to="/administrativo/estados-estudios" className={({ isActive }) => isActive ? 'clinical-nav-active' : 'clinical-nav-link'}>
+          <ClipboardList size={19} aria-hidden="true" /><span><strong>Estados de Estudios</strong><small>Cambio manual de estado</small></span><ChevronRight size={15} aria-hidden="true" />
         </NavLink>}
         {labAdmin && <NavLink to="/administrativo/ordenes-del-dia" className={({ isActive }) => isActive ? 'clinical-nav-active' : 'clinical-nav-link'}>
           <RouteIcon size={19} aria-hidden="true" /><span><strong>Órdenes del día</strong><small>Recorridos por provincia</small></span><ChevronRight size={15} aria-hidden="true" />

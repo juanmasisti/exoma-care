@@ -10,6 +10,7 @@ from app.api.catalog_dependencies import require_roles
 from app.api.study_dependencies import get_study_payment_service, get_study_request_service
 from app.api.study_http import HANDLED_ERRORS, to_http_error
 from app.domain.entities.roles import UserRole
+from app.domain.entities.study import StudyStatus
 from app.domain.entities.user import AuthenticatedUser
 from app.use_cases.study_payments import MAX_DEMAND_BYTES, StudyPaymentService
 from app.use_cases.study_requests import StudyRequestService
@@ -74,6 +75,11 @@ class RejectCoverageRequest(BaseModel):
 class PayRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     coupon_code: str | None = Field(default=None, max_length=64)
+
+
+class StudyStatusRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: StudyStatus
 
 
 # --- Catálogo y selectores ---
@@ -154,6 +160,19 @@ def get_study_request(
 ) -> dict[str, Any]:
     try:
         return service.obtener(study_id, actor)
+    except HANDLED_ERRORS as exc:
+        raise to_http_error(exc) from exc
+
+
+@router.patch("/{study_id}/estado")
+def update_study_status(
+    study_id: PositiveInt,
+    body: StudyStatusRequest,
+    actor: AuthenticatedUser = Depends(admin_roles),
+    service: StudyRequestService = Depends(get_study_request_service),
+) -> dict[str, Any]:
+    try:
+        return service.cambiar_estado(study_id, actor, body.status)
     except HANDLED_ERRORS as exc:
         raise to_http_error(exc) from exc
 

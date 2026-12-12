@@ -6,7 +6,7 @@ import React, { act } from 'react'
 import { AxiosError } from 'axios'
 
 let server, Harness, api, setSession, root, container, dom, createRoot
-let pathologies, requests, duplicate
+let pathologies, requests, duplicate, terminologyDown
 const terms = [1, 2, 3, 4].map((id) => ({ id, code: String(id), label: `Síntoma demo ${id}`, code_system: 'SNOMED' }))
 const manager = { access_token: 'test-token', role: 'medical_manager', rol: 'Gerente' }
 const physician = { access_token: 'test-token', role: 'treating_physician', rol: 'Médico' }
@@ -38,12 +38,17 @@ beforeEach(() => {
   pathologies = []
   requests = []
   duplicate = false
+  terminologyDown = false
   api.defaults.adapter = async (config) => {
     const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
     requests.push({ method: config.method, url: config.url, body })
     let data
-    if (config.url === '/terminology/symptoms/import') data = terms.find(t => String(t.id) === body.selection_token)
-    else if (config.url === '/terminology/symptoms') { data = terms.map(t => ({...t, selection_token:String(t.id)})) } else if (config.url === '/pathologies' && config.method === 'get') data = [...pathologies]
+    if (config.url === '/symptoms') data = terms
+    else if (config.url === '/terminology/symptoms/import') data = terms.find(t => String(t.id) === body.selection_token)
+    else if (config.url === '/terminology/symptoms') {
+      if (terminologyDown) throw new AxiosError('down', 'ERR_BAD_REQUEST', config, null, { status: 503, data: { detail: 'El servicio SNOMED no está disponible.' } })
+      data = terms.map(t => ({...t, selection_token:String(t.id)}))
+    } else if (config.url === '/pathologies' && config.method === 'get') data = [...pathologies]
     else if (config.url.endsWith('/validate-suspicion')) {
       const selected = new Set(body.symptom_ids)
       const secondary = [2, 3].filter((id) => selected.has(id))
@@ -109,6 +114,19 @@ test('el gerente crea una patología con cardinal y secundarios sin duplicados',
   const request = requests.find((r) => r.method === 'post' && r.url === '/pathologies')
   assert.deepEqual(request.body, { name: 'Nueva demo', cardinal_symptom_ids: [1], secondary_symptom_ids: [2, 3] })
   assert.equal(button('Nueva demo').getAttribute('aria-current'), 'true')
+})
+
+test('sin SNOMED, el cardinal se puede elegir del catálogo local', async () => {
+  terminologyDown = true
+  await render()
+  await change(control('Nombre de la patología'), 'Demo local')
+  await change(control('Seleccionar síntoma cardinal'), '1')
+  assert.equal(button('Guardar patología').disabled, false)
+  await click(button('Guardar patología'))
+  assert.match(container.textContent, /Patología guardada correctamente/)
+  const request = requests.find((r) => r.method === 'post' && r.url === '/pathologies')
+  assert.deepEqual(request.body.cardinal_symptom_ids, [1])
+  assert.equal(requests.some((r) => r.url.endsWith('/terminology/symptoms/import')), false)
 })
 
 test('la edición conserva el ID y reemplaza la configuración', async () => {
