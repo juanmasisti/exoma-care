@@ -165,17 +165,18 @@ async def create_patient(body: PatientCreateRequest, actor: AuthenticatedUser = 
             prepared = await studies.preparar_estudio(initial.pathology_codes, initial.additional_genes)
         except HANDLED_ERRORS as exc:
             raise to_http_error(exc) from exc
+    # Paciente, cuenta, estudio inicial y correo de credenciales van juntos: todo se guarda sin confirmar,
+    # se envía el correo y recién entonces se hace el commit. Si el correo falla no queda nada guardado y
+    # la médica puede reintentar el alta con el mismo DNI y email.
     try:
-        patient = service.save(
-            body.to_domain(), actor.id, None, account_password=temporary_password, commit=prepared is None
-        )
+        patient = service.save(body.to_domain(), actor.id, None, account_password=temporary_password, commit=False)
     except (ValueError, LookupError) as exc:
         session.rollback()
         clinical_error(exc)
-    patient["initial_study_id"] = None
-    if prepared is not None:
-        pathologies, genes = prepared
-        try:
+    try:
+        patient["initial_study_id"] = None
+        if prepared is not None:
+            pathologies, genes = prepared
             study = studies.crear_preparado(
                 physician_id=actor.id,
                 patient_id=patient["id"],
@@ -184,34 +185,39 @@ async def create_patient(body: PatientCreateRequest, actor: AuthenticatedUser = 
                 include_secondary_findings=initial.include_secondary_findings,
                 commit=False,
             )
-            session.commit()
-        except Exception:
-            session.rollback()
-            raise
-        patient["initial_study_id"] = study["id"]
-    message = (
-        f"Hola {patient['first_name']},\n\n"
-        "Se creó tu cuenta de acceso al portal de Exoma Care.\n"
-        f"Usuario: {patient['email']}\n"
-        f"Contraseña temporal: {temporary_password}\n\n"
-        "Iniciá sesión con estas credenciales. En el primer ingreso vas a tener "
-        "que elegir una contraseña nueva."
-    )
-    try:
-        await notifications.execute(
-            NotificacionInput(
-                asunto="Tus credenciales de acceso a Exoma Care",
-                mensaje=message,
-                destinatarios=[patient["email"]],
-                idempotency_key=f"patient-{patient['id']}-initial-credentials",
-                referencia=str(patient["id"]),
-            )
+            patient["initial_study_id"] = study["id"]
+        message = (
+            f"Hola {patient['first_name']},\n\n"
+            "Se creó tu cuenta de acceso al portal de Exoma Care.\n"
+            f"Usuario: {patient['email']}\n"
+            f"Contraseña temporal: {temporary_password}\n\n"
+            "Iniciá sesión con estas credenciales. En el primer ingreso vas a tener "
+            "que elegir una contraseña nueva."
         )
-    except ExternalServiceError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="La cuenta fue creada, pero no se pudo enviar el correo de acceso.",
-        ) from exc
+        try:
+            await notifications.execute(
+                NotificacionInput(
+                    asunto="Tus credenciales de acceso a Exoma Care",
+                    mensaje=message,
+                    destinatarios=[patient["email"]],
+                    # Única por alta: el id de un paciente borrado se reutiliza y el servicio de avisos
+                    # rechaza (409) una clave repetida con otro contenido.
+                    idempotency_key=f"patient-{patient['id']}-initial-credentials-{secrets.token_hex(8)}",
+                    referencia=str(patient["id"]),
+                )
+            )
+        except ExternalServiceError as exc:
+            session.rollback()
+            raise HTTPException(
+                status_code=503,
+                detail="No se pudo enviar el correo de acceso. No se guardó el paciente; probá de nuevo.",
+            ) from exc
+        session.commit()
+    except HTTPException:
+        raise
+    except Exception:
+        session.rollback()
+        raise
     return patient
 
 

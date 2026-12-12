@@ -289,14 +289,52 @@ def test_update_rejects_initial_study(client):
     assert http.put(f"/api/patients/{created['id']}", json=body, headers=headers).status_code == 422
 
 
-def test_email_failure_after_commit_keeps_patient_and_initial_study(client):
-    http, engine = client
+def email_down(http):
     async def fail(_notification):
         raise ExternalServiceError("Notificaciones", "No responde.", 503)
     http.notifications.execute = fail
-    response = http.post("/api/patients", json={**payload(), "initial_study": initial_study()}, headers=login(http))
+
+
+def test_email_failure_saves_nothing_and_the_alta_can_be_retried(client):
+    http, engine = client
+    headers = login(http)
+    original = http.notifications.execute
+    email_down(http)
+    body = {**payload(), "initial_study": initial_study()}
+    response = http.post("/api/patients", json=body, headers=headers)
     assert response.status_code == 503
+    assert response.json()["detail"] == "No se pudo enviar el correo de acceso. No se guardó el paciente; probá de nuevo."
+    assert counts(engine) == (0, 0, 0)
+    http.notifications.execute = original
+    retry = http.post("/api/patients", json=body, headers=headers)
+    assert retry.status_code == 201, retry.text
     assert counts(engine) == (1, 1, 1)
+    assert len(http.notifications.messages) == 1
+
+
+def test_email_failure_without_initial_study_saves_nothing(client):
+    http, engine = client
+    email_down(http)
+    assert http.post("/api/patients", json=payload(), headers=login(http)).status_code == 503
+    assert counts(engine) == (0, 0, 0)
+
+
+def test_credentials_email_key_is_unique_per_alta(client):
+    # SQLite reutiliza el id de un paciente borrado: la clave no puede depender solo del id.
+    http, engine = client
+    headers = login(http)
+    first = http.post("/api/patients", json=payload(), headers=headers).json()
+    with engine.begin() as connection:
+        user_id = connection.exec_driver_sql("SELECT usuario_id FROM patients WHERE id = ?", (first["id"],)).scalar()
+        for table in ("patient_pathologies", "patient_symptoms", "patient_clinical_revisions"):
+            connection.exec_driver_sql(f"DELETE FROM {table} WHERE patient_id = ?", (first["id"],))
+        connection.exec_driver_sql("DELETE FROM patients WHERE id = ?", (first["id"],))
+        connection.exec_driver_sql("DELETE FROM users WHERE id = ?", (user_id,))
+    second = http.post("/api/patients", json=payload(), headers=headers).json()
+    assert second["id"] == first["id"]
+    keys = [message.idempotency_key for message in http.notifications.messages]
+    assert len(keys) == 2 and keys[0] != keys[1]
+    assert all(key.startswith(f"patient-{first['id']}-initial-credentials-") for key in keys)
 
 
 def test_create_without_initial_study_does_not_need_apigen_configured(client, monkeypatch):
