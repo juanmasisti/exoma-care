@@ -52,6 +52,14 @@ INITIAL_USERS = (
         "email": "superadmin@exoma.test",
     },
     {
+        "username": "pedro.alvarez",
+        "role": UserRole.TRANSPORTER,
+        "first_name": "Pedro",
+        "last_name": "Álvarez",
+        "phone": "+54 11 4000 0007",
+        "email": "pedro.alvarez@exoma.test",
+    },
+    {
         "username": "paciente-45000001",
         "role": UserRole.PATIENT,
         "first_name": "Sofía",

@@ -16,7 +16,7 @@ from app.infrastructure.repositories.sqlalchemy_appointment_repository import SQ
 from app.infrastructure.repositories.sqlalchemy_sample_set_repository import SQLAlchemySampleSetRepository
 from appointments_setup import ADMIN, NOW, PAID, SOFIA, book, client, login  # noqa: F401
 from test_extraction_api import SECRET, RecordingNotifier, extraction, notice, service  # noqa: F401
-from test_transport_api import generate, my_route, pick_up, transport  # noqa: F401
+from test_transport_api import TRANSPORTER, generate, my_route, pick_up, transport  # noqa: F401
 
 USER_NAME = "Demo Prueba"  # nombre y apellido de los usuarios de appointments_setup
 
@@ -197,11 +197,12 @@ def test_the_route_its_stops_and_pickups_are_recorded_with_their_parent_and_auth
     stops = [entry for entry in entries(engine, "route_stops") if entry.parent_id == route["id"]]
     assert {entry.parent_entity for entry in stops} == {"daily_routes"}
     picked = [entry for entry in stops if entry.action == "update"]
-    assert [(entry.entity_id, entry.actor_name) for entry in picked] == [(route["stops"][0]["id"], USER_NAME)]
+    # La orden la genera el administrativo; el retiro lo hace el transportista.
+    assert [(entry.entity_id, entry.actor_name) for entry in picked] == [(route["stops"][0]["id"], "Demo Transportista")]
     assert picked[0].changes["picked_up_at"][0] is None
     pickups = entries(engine, "route_pickups")
     assert pickups and {entry.parent_id for entry in pickups} == {route["stops"][0]["id"]}
     picked_samples = {entry.changes["sample_id"][1] for entry in pickups}
     moved = [entry for entry in entries(engine, "samples") if entry.entity_id in picked_samples
              and entry.changes.get("status") == ["ready_for_pickup", "with_transporter"]]
-    assert len(moved) == len(picked_samples) and {entry.actor_id for entry in moved} == {ADMIN}
+    assert len(moved) == len(picked_samples) and {entry.actor_id for entry in moved} == {TRANSPORTER}

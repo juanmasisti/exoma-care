@@ -36,13 +36,15 @@ def auditable_changes(changes: dict) -> dict:
 # PROPUESTA, a confirmar con el profesor: qué historial ve cada rol, en un solo lugar.
 # "full": todo (campos, valores, quién y por qué) de las tablas indicadas.
 # "patient": solo los cambios de estado, con fecha, de turnos y muestras de sus propios estudios.
-# El administrativo cubre también al transportista mientras sea el mismo rol (TRANSPORT_ROLES, decisión 016).
+# El transportista ve el historial de las órdenes del día, sus paradas y retiros (decisión 016).
 FULL, PATIENT_VIEW = "full", "patient"
 PATIENT_TABLES = frozenset({"appointments", "samples"})
+ROUTE_TABLES = frozenset({"daily_routes", "route_stops", "route_pickups"})
 AUDIT_VISIBILITY = {
     UserRole.SUPER_ADMIN: (FULL, frozenset(AUDITED_TABLES)),
     UserRole.LAB_ADMINISTRATOR: (FULL, LOGISTICS_TABLES),
     UserRole.PATIENT: (PATIENT_VIEW, PATIENT_TABLES),
+    UserRole.TRANSPORTER: (FULL, ROUTE_TABLES),
 }
 
 

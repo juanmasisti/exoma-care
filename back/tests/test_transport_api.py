@@ -13,18 +13,20 @@ from app.config import get_settings
 from app.domain.interfaces.route_optimizer import RouteOptimizerError
 from app.domain.interfaces.route_repository import RouteAlreadyExists
 from app.infrastructure.adapters.route_optimizer_client import RouteOptimizerClient
+from app.infrastructure.database.models import Usuario
 from app.infrastructure.database.logistics_models import (
     DailyRouteModel, ExtractionCenterModel, ExtractionNoticeModel, ProvinceModel, RoutePickupModel, SampleEventModel,
     SampleModel,
 )
 from app.infrastructure.repositories.sqlalchemy_route_repository import SQLAlchemyRouteRepository
 from app.main import app
-from appointments_setup import ADMIN, NOW, SOFIA, client, login  # noqa: F401
+from appointments_setup import ADMIN, NOW, SOFIA, TEST_HASH, client, login  # noqa: F401
 from seeders.logistics import seed_demo_logistics_samples
 
 MONDAY = "2026-11-02"
 SATURDAY = "2026-11-07"
 HOLIDAY = "2026-12-08"  # martes, Inmaculada Concepción
+TRANSPORTER = 99  # el recorrido lo hace el transportista; el administrativo solo genera y lista las órdenes
 
 
 class FakeOptimizer:
@@ -56,6 +58,11 @@ class FakeAssigner:
 @pytest.fixture
 def transport(client):
     http, engine = client
+    with Session(engine) as session:
+        session.add(Usuario(id=TRANSPORTER, username=f"demo{TRANSPORTER}", role="transporter", first_name="Demo",
+                            last_name="Transportista", phone="000", email=f"demo{TRANSPORTER}@example.test",
+                            password_hash=TEST_HASH))
+        session.commit()
     # 5 listas para retirar: 4 en La Plata 1, 1, 2 y 3 (Buenos Aires) y 1 en Córdoba 1.
     seed_demo_logistics_samples(sessionmaker(engine), now=NOW)
     optimizer = FakeOptimizer()
@@ -245,24 +252,33 @@ def test_only_the_lab_administrator_generates_and_lists(transport):
     http, engine, _optimizer = transport
     assert http.post("/api/transport/daily-routes", json={"date": MONDAY}).status_code == 401
     assert generate(http, user=SOFIA).status_code == 403
+    assert generate(http, user=TRANSPORTER).status_code == 403
     assert http.get("/api/transport/daily-routes", params={"date": MONDAY},
                     headers=login(http, SOFIA)).status_code == 403
     assert route_count(engine) == 0
 
 
+def test_the_transporter_lists_the_routes_of_the_day_to_choose_the_province(transport):
+    http, _engine, _optimizer = transport
+    generate(http)
+    response = http.get("/api/transport/daily-routes", params={"date": MONDAY}, headers=login(http, TRANSPORTER))
+    assert response.status_code == 200
+    assert [r["province"] for r in response.json()] == ["Buenos Aires", "Córdoba"]
+
+
 # Recorrido del transportista: retiro por parada y llegada al laboratorio central.
 
-def my_route(http, engine, province="Buenos Aires", day=MONDAY, user=ADMIN):
+def my_route(http, engine, province="Buenos Aires", day=MONDAY, user=TRANSPORTER):
     return http.get("/api/transport/my-route", params={"date": day, "province_id": province_id(engine, province)},
                     headers=login(http, user))
 
 
-def pick_up(http, route, index, user=ADMIN):
+def pick_up(http, route, index, user=TRANSPORTER):
     stop_id = route["stops"][index]["id"]
     return http.post(f"/api/transport/daily-routes/{route['id']}/stops/{stop_id}/pickup", headers=login(http, user))
 
 
-def arrive(http, route, user=ADMIN):
+def arrive(http, route, user=TRANSPORTER):
     return http.post(f"/api/transport/daily-routes/{route['id']}/arrival", headers=login(http, user))
 
 
@@ -354,7 +370,7 @@ def test_pickup_saves_each_sample_and_signs_the_events(transport):
         events = session.scalars(select(SampleEventModel).where(SampleEventModel.sample_id.in_(picked),
                                                                 SampleEventModel.to_status == "with_transporter")).all()
     assert len(picked) == 4
-    assert len(events) == 4 and {event.actor_id for event in events} == {ADMIN}
+    assert len(events) == 4 and {event.actor_id for event in events} == {TRANSPORTER}
 
 
 def test_pickup_of_a_stop_of_another_route_is_404(transport):
@@ -363,9 +379,9 @@ def test_pickup_of_a_stop_of_another_route_is_404(transport):
     cordoba = my_route(http, engine, "Córdoba").json()
     other_stop = cordoba["stops"][0]["id"]
     response = http.post(f"/api/transport/daily-routes/{route['id']}/stops/{other_stop}/pickup",
-                         headers=login(http, ADMIN))
+                         headers=login(http, TRANSPORTER))
     assert response.status_code == 404
-    assert http.post("/api/transport/daily-routes/999/arrival", headers=login(http, ADMIN)).status_code == 404
+    assert http.post("/api/transport/daily-routes/999/arrival", headers=login(http, TRANSPORTER)).status_code == 404
 
 
 def test_arrival_needs_every_stop_picked_up(transport, assigner):
@@ -419,9 +435,10 @@ def test_an_unexpected_assigner_error_undoes_the_whole_arrival(transport, assign
 def test_only_transport_roles_see_and_operate_the_route(transport):
     http, engine, _optimizer = transport
     route = ready_route(http, engine)
-    assert my_route(http, engine, user=SOFIA).status_code == 403
-    assert pick_up(http, route, 0, user=SOFIA).status_code == 403
-    assert arrive(http, route, user=SOFIA).status_code == 403
+    for user in (SOFIA, ADMIN):  # el administrativo ya no hace de transportista
+        assert my_route(http, engine, user=user).status_code == 403
+        assert pick_up(http, route, 0, user=user).status_code == 403
+        assert arrive(http, route, user=user).status_code == 403
     assert http.post(f"/api/transport/daily-routes/{route['id']}/arrival").status_code == 401
     assert statuses(engine)["ready_for_pickup"] == 5
 
