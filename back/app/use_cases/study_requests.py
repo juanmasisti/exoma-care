@@ -11,6 +11,7 @@ from app.domain.entities.budget import (
     reanalysis_discount_cents,
     to_cents,
 )
+from app.domain.entities.logistics import SampleStatus
 from app.domain.entities.roles import UserRole
 from app.domain.entities.study import StudyStatus
 from app.domain.entities.study_request import GeneRef, PathologyRef, StudyRequest
@@ -51,10 +52,12 @@ class StudyRequestService:
         repo: StudyRequestRepository,
         genes: GeneCatalogGateway,
         notifier: StudyNotifier | None = None,
+        samples: Any = None,
     ):
         self._repo = repo
         self._genes = genes
         self._notifier = notifier or NoStudyNotifications()
+        self._samples = samples
 
     # --- Catálogo para armar la solicitud (Apigen) ---
 
@@ -237,6 +240,61 @@ class StudyRequestService:
                 )
             self._repo.commit()
         return study_detail(self._repo, self._study(study_id))
+
+    # --- Cambio manual de estado de la muestra (página de estados de administración) ---
+
+    @staticmethod
+    def _sample_view(sample: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": sample["id"], "status": sample["status"], "is_current": sample["is_current"],
+            "volume_ml": float(sample["volume_ml"]) if sample.get("volume_ml") is not None else None,
+        }
+
+    def _ensure_admin(self, actor: AuthenticatedUser) -> None:
+        if actor.role not in (UserRole.LAB_ADMINISTRATOR, UserRole.SUPER_ADMIN):
+            raise PermissionError(NO_ACCESS_MESSAGE)
+
+    def listar_muestras(self, study_id: int, actor: AuthenticatedUser) -> list[dict[str, Any]]:
+        self._ensure_admin(actor)
+        self._study(study_id)
+        return [self._sample_view(sample) for sample in self._samples.samples_with_events(study_id)]
+
+    def cambiar_estado_muestra(
+        self, study_id: int, sample_id: int, actor: AuthenticatedUser, status: SampleStatus
+    ) -> dict[str, Any]:
+        """Cambio manual del estado de una muestra del estudio, con evento registrado.
+
+        Espeja `cambiar_estado` (manual, de administración): no sigue SAMPLE_TRANSITIONS.
+        Descartar usa la vía de descarte real (la muestra deja de ser la vigente).
+        """
+        self._ensure_admin(actor)
+        self._study(study_id)
+        sample = next(
+            (s for s in self._samples.samples_with_events(study_id) if s["id"] == sample_id), None
+        )
+        if sample is None:
+            raise LookupError("La muestra no existe para este estudio.")
+        current = SampleStatus(sample["status"])
+        if current == status:
+            return self._sample_view(sample)
+        now = datetime.now(UTC)
+        if status is SampleStatus.DISCARDED:
+            changed = self._samples.discard(sample_id, current.value)
+            if changed:
+                self._samples.add_event(sample_id, current.value, status.value, now, actor.id)
+        else:
+            changed = self._samples.change_status(
+                [sample_id], current.value, status.value, now, actor.id
+            ) == 1
+        if not changed:
+            raise StudyRequestConflictError(
+                "El estado de la muestra cambió mientras se procesaba la solicitud."
+            )
+        self._samples.commit()
+        refreshed = next(
+            s for s in self._samples.samples_with_events(study_id) if s["id"] == sample_id
+        )
+        return self._sample_view(refreshed)
 
     # --- EC-11: presupuesto ---
 

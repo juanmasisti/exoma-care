@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 from app.api.catalog_dependencies import require_roles
 from app.api.study_dependencies import get_study_payment_service, get_study_request_service
 from app.api.study_http import HANDLED_ERRORS, to_http_error
+from app.domain.entities.logistics import SampleStatus
 from app.domain.entities.roles import UserRole
 from app.domain.entities.study import StudyStatus
 from app.domain.entities.user import AuthenticatedUser
@@ -80,6 +81,11 @@ class PayRequest(BaseModel):
 class StudyStatusRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     status: StudyStatus
+
+
+class SampleStatusRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: SampleStatus
 
 
 # --- Catálogo y selectores ---
@@ -173,6 +179,32 @@ def update_study_status(
 ) -> dict[str, Any]:
     try:
         return service.cambiar_estado(study_id, actor, body.status)
+    except HANDLED_ERRORS as exc:
+        raise to_http_error(exc) from exc
+
+
+@router.get("/{study_id}/muestras")
+def list_study_samples(
+    study_id: PositiveInt,
+    actor: AuthenticatedUser = Depends(admin_roles),
+    service: StudyRequestService = Depends(get_study_request_service),
+) -> list[dict[str, Any]]:
+    try:
+        return service.listar_muestras(study_id, actor)
+    except HANDLED_ERRORS as exc:
+        raise to_http_error(exc) from exc
+
+
+@router.patch("/{study_id}/muestras/{sample_id}/estado")
+def update_sample_status(
+    study_id: PositiveInt,
+    sample_id: PositiveInt,
+    body: SampleStatusRequest,
+    actor: AuthenticatedUser = Depends(admin_roles),
+    service: StudyRequestService = Depends(get_study_request_service),
+) -> dict[str, Any]:
+    try:
+        return service.cambiar_estado_muestra(study_id, sample_id, actor, body.status)
     except HANDLED_ERRORS as exc:
         raise to_http_error(exc) from exc
 

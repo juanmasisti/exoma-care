@@ -11,6 +11,12 @@ export async function getStudyRequest(studyId) { return (await api.get(`${BASE}/
 export async function updateStudyStatus(studyId, status) {
   return (await api.patch(`${BASE}/${studyId}/estado`, { status })).data
 }
+export async function listStudySamples(studyId) {
+  return (await api.get(`${BASE}/${studyId}/muestras`)).data
+}
+export async function updateSampleStatus(studyId, sampleId, status) {
+  return (await api.patch(`${BASE}/${studyId}/muestras/${sampleId}/estado`, { status })).data
+}
 
 async function downloadStudyFile(studyId, format, mediaType) {
   const response = await api.get(

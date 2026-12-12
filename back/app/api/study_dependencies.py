@@ -20,6 +20,7 @@ from app.infrastructure.email_study_notifier import EmailStudyNotifier
 from app.infrastructure.external_services.apigen_client import ApigenClient
 from app.infrastructure.external_services.cupones_client import CuponesClient
 from app.infrastructure.external_services.obras_sociales_client import ObrasSocialesClient
+from app.infrastructure.repositories.sqlalchemy_sample_repository import SQLAlchemySampleRepository
 from app.infrastructure.repositories.sqlalchemy_study_request_repository import (
     SqlAlchemyStudyRequestRepository,
 )
@@ -69,8 +70,9 @@ def get_study_request_service(
     repo: SqlAlchemyStudyRequestRepository = Depends(get_study_request_repository),
     apigen: ApigenClient = Depends(get_apigen_client),
     notifier: EmailStudyNotifier = Depends(get_study_notifier),
+    session: Session = Depends(get_database_session),
 ) -> StudyRequestService:
-    return StudyRequestService(repo, apigen, notifier)
+    return StudyRequestService(repo, apigen, notifier, samples=SQLAlchemySampleRepository(session))
 
 
 def get_study_payment_service(
