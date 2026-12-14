@@ -5,7 +5,7 @@ import ClinicalLayout from '../../components/layout/ClinicalLayout.jsx'
 import { errorMessage } from '../../services/api.js'
 import {
   authorizeCoverage, choosePaymentMode, getStudyRequest, issueBudget, listInsurers,
-  rejectCoverage, submitDemand, downloadStudyResult, downloadStudyResultSvg,
+  rejectCoverage, registerDataReception, submitDemand, downloadStudyResult, downloadStudyResultSvg,
 } from './api.js'
 import { dateTime, money, percentLabel, statusLabel, statusTone } from './format.js'
 import './estudios.css'
@@ -101,6 +101,10 @@ export default function SolicitudDetalle({ session }) {
                 <dt>Genes ({study.genes.length})</dt>
                 <dd><ul className="est-chips">{study.genes.map((gene) => <li key={gene.symbol} className={`est-chip ${gene.origin === 'catalogo' ? 'est-chip-catalog' : ''}`}>{gene.origin === 'catalogo' && <Dna size={12} aria-hidden="true" />}{gene.symbol}{gene.origin === 'manual' && <small style={{ margin: 0 }}>agregado</small>}</li>)}</ul></dd>
                 <dt>Hallazgos secundarios</dt><dd>{study.include_secondary_findings ? 'Se incluye la búsqueda' : 'No se incluyen'}</dd>
+                {study.data_received_at && <>
+                  <dt>Datos recibidos</dt>
+                  <dd>{dateTime(study.data_received_at)}{study.data_received_by_user_id ? ` · registrado por usuario #${study.data_received_by_user_id}` : ''}</dd>
+                </>}
               </dl>
             </section>
 
@@ -199,7 +203,26 @@ function NextStep({ study, admin, patient, busy, run }) {
     return <><div className="est-success"><CheckCircle2 size={16} aria-hidden="true" /><p>{status === 'pagado' ? 'Estudio pagado.' : 'Estudio autorizado.'} Ya está habilitado para sacar turno de extracción.</p></div>
       {patient && <div className="est-actions"><Link to="/paciente/turnos/reservar" className="est-primary">Reservar turno</Link></div>}</>
   }
+  if (status === 'en_viaje_a_corea') {
+    return admin ? <DataReceptionAction study={study} busy={busy} run={run} />
+      : <p className="est-help" style={{ marginTop: 0 }}>Administración tiene que registrar la recepción de los datos de secuenciación.</p>
+  }
   return <p className="est-help" style={{ marginTop: 0 }}>El estudio avanzó a «{statusLabel(status)}».</p>
+}
+
+function DataReceptionAction({ study, busy, run }) {
+  const [confirming, setConfirming] = useState(false)
+  if (!confirming) {
+    return <><p className="est-help" style={{ marginTop: 0 }}>Los datos de secuenciación ya llegaron: registrá la recepción para habilitar el análisis.</p>
+      <div className="est-actions"><button type="button" className="est-primary" disabled={busy} onClick={() => setConfirming(true)}>Registrar recepción de datos</button></div></>
+  }
+  return <div className="est-inline-form">
+    <p className="est-help" style={{ margin: 0 }}>Se confirmarán los datos de secuenciación recibidos del estudio <strong>#{study.id}</strong> y se habilitará el análisis en bioinformática.</p>
+    <div className="est-actions">
+      <button type="button" className="est-primary" disabled={busy} onClick={() => run(() => registerDataReception(study.id))}>{busy ? 'Registrando...' : 'Confirmar recepción'}</button>
+      <button type="button" disabled={busy} onClick={() => setConfirming(false)}>Cancelar</button>
+    </div>
+  </div>
 }
 
 function PaymentModeForm({ study, busy, run }) {

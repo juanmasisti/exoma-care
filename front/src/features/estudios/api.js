@@ -8,6 +8,9 @@ export async function searchGenes(query) { return (await api.get(`${BASE}/genes`
 export async function createStudyRequest(payload) { return (await api.post(BASE, payload)).data }
 export async function listStudyRequests() { return (await api.get(BASE)).data }
 export async function getStudyRequest(studyId) { return (await api.get(`${BASE}/${studyId}`)).data }
+export async function updateStudyStatus(studyId, status) {
+  return (await api.patch(`${BASE}/${studyId}/estado`, { status })).data
+}
 
 async function downloadStudyFile(studyId, format, mediaType) {
   const response = await api.get(
@@ -43,6 +46,11 @@ export async function requestReanalysis(studyId, payload) {
 export async function issueBudget(studyId) {
   await api.post(`${BASE}/${studyId}/presupuesto`)
   return getStudyRequest(studyId)
+}
+
+// --- Recepción administrativa de datos de secuenciación (viaje -> bioinformática) ---
+export async function registerDataReception(studyId) {
+  return (await api.post(`${BASE}/${studyId}/recepcion-datos`)).data
 }
 
 // --- Modalidad de pago, cobertura y pago (EC-13) ---

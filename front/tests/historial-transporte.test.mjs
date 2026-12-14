@@ -1,7 +1,7 @@
 // Historial de la orden del día (decisión 021): panel del administrativo y app del transportista.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buenosAiresRoute, button, calls, choose, click, container, fake, render, summary } from './transportista-setup.mjs'
+import { buenosAiresRoute, button, calls, choose, click, container, fake, render, summary, transporter } from './transportista-setup.mjs'
 
 const STAFF_ENTRY = { id: 9, at: '2026-11-02T10:15:00-03:00', entity: 'route_stops', entity_id: 71, action: 'update',
   changes: { picked_up_at: [null, '2026-11-02T13:15:00+00:00'] }, actor_name: 'Ana Pérez', reason: null }
@@ -26,7 +26,7 @@ test('en Órdenes del día el historial se pide recién al abrirlo y muestra cam
 
 test('la app del transportista ofrece el historial del recorrido', async () => {
   fake.routes['2026-11-02'] = [summary(fake.route)]
-  await render('/transporte')
+  await render('/transporte', transporter)
   await choose(container.querySelector('#transporte-province'), '1')
   await click(button('Ver historial'))
   assert.deepEqual(auditCalls(), ['/audit/daily_routes/7'])

@@ -42,6 +42,7 @@ La contraseña inicial común es **`Exoma2024!`**. Iniciar sesión con el email.
 | Bioinformático | Lucas Fernández | `lucas.fernandez@exoma.test` | `lucas.fernandez` |
 | Gerente médico | Carla Méndez | `carla.mendez@exoma.test` | `carla.mendez` |
 | Superadministrador | Super Admin | `superadmin@exoma.test` | `superadmin.exoma` |
+| Transportista | Pedro Álvarez | `pedro.alvarez@exoma.test` | `pedro.alvarez` |
 | Paciente | Sofía Ramírez | `sofia.ramirez@exoma.test` | `paciente-45000001` |
 
 Las contraseñas se guardan como hash. Son cuentas para desarrollo.
@@ -123,7 +124,7 @@ No es necesario ejecutar `all` antes de cada prueba. Revisar la salida para sabe
 1. Ejecutar el seed completo para preparar la base.
 2. Como gerente, revisar patologías y criterios.
 3. Como médico, completar la ficha y crear una solicitud.
-4. Como administración, preparar el presupuesto y probar logística o la confirmación de efectivo.
+4. Como administración, preparar el presupuesto y probar logística o la confirmación de efectivo. Las órdenes del día las genera administración y el recorrido lo hace el transportista.
 5. Como paciente, consultar la solicitud y probar el pago.
 6. Como bioinformático, utilizar el estudio con `GAA` y `GBA`.
 7. Como superadministrador, crear cuentas adicionales si se necesitan.
@@ -133,3 +134,7 @@ El seed no genera API keys, credenciales externas, tarjetas ni URLs de túneles.
 ## Referencias
 
 El orden de carga está en [seeders/__main__.py](../back/seeders/__main__.py). Las implementaciones están en [users.py](../back/seeders/users.py), [patients.py](../back/seeders/patients.py), [clinical_catalog.py](../back/seeders/clinical_catalog.py), [logistics.py](../back/seeders/logistics.py) y [studies.py](../back/seeders/studies.py).
+
+## Borrar datos de demo e ids
+
+Desde la migración 0026, `users`, `patients`, `studies` y `samples` usan `AUTOINCREMENT` en SQLite: un id borrado no se vuelve a dar. Antes, borrar los últimos pacientes o estudios hacía que el siguiente repitiera el id, y como esos ids van en las claves de idempotencia de los avisos (`resultado-{id}-aviso`, `estudio-{id}-habilitado-...`), el servicio de notificaciones respondía 409 ("Idempotency-Key utilizada con otro contenido"). Si se borran filas en una base anterior a la 0026, conviene migrarla y llevar el contador por encima del id más alto que se haya usado: `UPDATE sqlite_sequence SET seq = 100 WHERE name IN ('patients', 'studies')`.

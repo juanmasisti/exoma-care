@@ -13,15 +13,7 @@ import dnaVideo from './assets/dna-background.mp4'
 import dnaPoster from './assets/dna-poster.jpg'
 import './Login.css'
 import { login, errorMessage } from './services/api.js'
-
-const roleRoutes = {
-  paciente: '/paciente/dashboard',
-  medico: '/medico/dashboard',
-  administrativo: '/administrativo/dashboard',
-  bioinformatico: '/bioinformatica/dashboard',
-  gerente: '/gerente/dashboard',
-  'super admin': '/super-admin/usuarios',
-}
+import { homeFor } from './services/homeRoutes.js'
 
 function DnaBackground() {
   return (
@@ -75,12 +67,7 @@ function Login() {
         navigate('/cambiar-contrasena', { replace: true })
         return
       }
-      const destination = user.role === 'bioinformatician' ? '/bioinformatica/dashboard'
-        : user.role === 'super_admin' ? '/super-admin/usuarios'
-        : user.role === 'treating_physician' ? '/medico/pacientes'
-          : user.role === 'medical_manager' ? '/catalogo/patologias'
-            : user.role === 'lab_administrator' ? '/estudios'
-            : roleRoutes[user.rol?.toLowerCase()] ?? '/portal'
+      const destination = homeFor(user.role)
 
       navigate(destination)
     } catch (loginError) {

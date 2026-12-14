@@ -78,6 +78,13 @@ solo sus propios archivos. Las decisiones de cada tarea quedan reservadas: 017 (
 
 ## Qué quedó pendiente
 
+> **Actualización (11/12/2026, Tomás, a pedido de Camila):** ya existe el rol `transporter`. Las dos constantes
+> `TRANSPORT_ROLES` apuntan a él, el administrativo ya no ve ni opera el recorrido (sigue generando las órdenes
+> y armando lotes) y el menú tiene etiqueta, inicio y menú propios sin "PROVISORIO". El transportista ve el
+> historial de las órdenes del día. Cuenta DEMO: `pedro.alvarez@exoma.test`. Sigue pendiente la provincia del
+> transportista: hoy la elige del selector, que sale de `GET /api/transport/daily-routes` (habilitado también para él),
+> y falta hacer obligatorio `transporter_id` y probar "otra provincia → 403/404".
+
 - **Rol `transporter` (Camila, EC-03).** Hoy `TRANSPORT_ROLES` es el administrativo: es una
   constante en el back (`logistics_dependencies.py`) y otra en el front (`roles.js`), y reemplaza a
   la provisoria de la decisión 009. Cuando exista el rol:

@@ -1,6 +1,7 @@
 """Alta de la solicitud de estudio (EC-10), presupuesto (EC-11) y reanálisis (EC-14)."""
 
 from collections.abc import Iterable
+from datetime import UTC, datetime
 from typing import Any
 
 from app.domain.entities.budget import (
@@ -84,8 +85,32 @@ class StudyRequestService:
         codes = _unique_codes(pathology_codes)
         if not self._repo.patient_exists(patient_id):
             raise LookupError("El paciente no existe.")
-        pathologies, genes = await self._pathologies_and_genes(codes, additional_genes)
+        pathologies, genes = await self.preparar_estudio(codes, additional_genes)
+        return self.crear_preparado(
+            physician_id=physician_id,
+            patient_id=patient_id,
+            pathologies=pathologies,
+            genes=genes,
+            include_secondary_findings=include_secondary_findings,
+        )
 
+    async def preparar_estudio(
+        self, pathology_codes: Iterable[str], additional_genes: Iterable[str] = ()
+    ) -> tuple[list[PathologyRef], tuple[GeneRef, ...]]:
+        """Valida patologías y genes contra Apigen sin escribir nada (también lo usa el alta de paciente)."""
+        return await self._pathologies_and_genes(_unique_codes(pathology_codes), additional_genes)
+
+    def crear_preparado(
+        self,
+        *,
+        physician_id: int,
+        patient_id: int,
+        pathologies: list[PathologyRef],
+        genes: tuple[GeneRef, ...],
+        include_secondary_findings: bool,
+        commit: bool = True,
+    ) -> dict[str, Any]:
+        """Crea el estudio ya validado. Con commit=False lo confirma quien abrió la transacción."""
         study = self._repo.create_study(
             patient_id=patient_id,
             physician_id=physician_id,
@@ -93,7 +118,8 @@ class StudyRequestService:
             pathologies=pathologies,
             genes=genes,
         )
-        self._repo.commit()
+        if commit:
+            self._repo.commit()
         return study_detail(self._repo, study)
 
     async def _pathologies_and_genes(
@@ -223,6 +249,20 @@ class StudyRequestService:
             for study in studies
         ]
 
+    def cambiar_estado(
+        self, study_id: int, actor: AuthenticatedUser, status: StudyStatus
+    ) -> dict[str, Any]:
+        if actor.role not in (UserRole.LAB_ADMINISTRATOR, UserRole.SUPER_ADMIN):
+            raise PermissionError(NO_ACCESS_MESSAGE)
+        study = self._study(study_id)
+        if study.status != status:
+            if not self._repo.transition_status(study_id, study.status, status):
+                raise StudyRequestConflictError(
+                    "El estado del estudio cambió mientras se procesaba la solicitud."
+                )
+            self._repo.commit()
+        return study_detail(self._repo, self._study(study_id))
+
     # --- EC-11: presupuesto ---
 
     def emitir_presupuesto(
@@ -251,6 +291,36 @@ class StudyRequestService:
         )
         self._repo.commit()
         return budget_to_dict(budget, None)
+
+    def registrar_recepcion_datos(
+        self, study_id: int, actor: AuthenticatedUser
+    ) -> dict[str, Any]:
+        """Recepción administrativa de los datos secuenciados: en viaje -> en bioinformática.
+
+        Una sola recepción: un reintento devuelve el detalle tal como quedó, sin tocar
+        fecha, responsable ni un estado posterior (en análisis o terminado).
+        """
+        if actor.role not in (UserRole.LAB_ADMINISTRATOR, UserRole.SUPER_ADMIN):
+            raise PermissionError(NO_ACCESS_MESSAGE)
+        study = self._study(study_id)
+        if study.data_received_at is not None:
+            return study_detail(self._repo, study)
+        if study.status != StudyStatus.IN_TRANSIT_TO_KOREA:
+            raise StudyRequestConflictError(
+                "Solo se pueden registrar los datos de un estudio en viaje a Corea."
+            )
+        if not self._repo.register_data_reception(
+            study_id, user_id=actor.id, received_at=datetime.now(UTC)
+        ):
+            # Otro pedido ganó la carrera: si ya hay recepción, se devuelve tal como quedó.
+            refreshed = self._study(study_id)
+            if refreshed.data_received_at is not None:
+                return study_detail(self._repo, refreshed)
+            raise StudyRequestConflictError(
+                "Solo se pueden registrar los datos de un estudio en viaje a Corea."
+            )
+        self._repo.commit()
+        return study_detail(self._repo, self._study(study_id))
 
     def obtener_presupuesto(
         self, study_id: int, actor: AuthenticatedUser

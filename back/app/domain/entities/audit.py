@@ -17,8 +17,10 @@ AUDITED_TABLES = {
     "route_pickups": ("route_stops", "stop_id"),
     "sample_sets": None,
     "sample_set_items": ("sample_sets", "sample_set_id"),
+    # Estudios (Tomás): el cambio de estado con su fecha alimenta los tiempos por etapa del warehouse.
+    "studies": None,
 }
-LOGISTICS_TABLES = frozenset(AUDITED_TABLES)
+LOGISTICS_TABLES = frozenset(AUDITED_TABLES) - {"studies"}
 
 # Columnas que nunca se guardan, se audite la tabla que se audite: contraseñas, tokens, claves y secretos.
 # Por palabra del nombre (password_hash, access_token, api_key, webhook_secret) y no por subcadena, para no tapar
@@ -36,13 +38,15 @@ def auditable_changes(changes: dict) -> dict:
 # PROPUESTA, a confirmar con el profesor: qué historial ve cada rol, en un solo lugar.
 # "full": todo (campos, valores, quién y por qué) de las tablas indicadas.
 # "patient": solo los cambios de estado, con fecha, de turnos y muestras de sus propios estudios.
-# El administrativo cubre también al transportista mientras sea el mismo rol (TRANSPORT_ROLES, decisión 016).
+# El transportista ve el historial de las órdenes del día, sus paradas y retiros (decisión 016).
 FULL, PATIENT_VIEW = "full", "patient"
 PATIENT_TABLES = frozenset({"appointments", "samples"})
+ROUTE_TABLES = frozenset({"daily_routes", "route_stops", "route_pickups"})
 AUDIT_VISIBILITY = {
     UserRole.SUPER_ADMIN: (FULL, frozenset(AUDITED_TABLES)),
     UserRole.LAB_ADMINISTRATOR: (FULL, LOGISTICS_TABLES),
     UserRole.PATIENT: (PATIENT_VIEW, PATIENT_TABLES),
+    UserRole.TRANSPORTER: (FULL, ROUTE_TABLES),
 }
 
 

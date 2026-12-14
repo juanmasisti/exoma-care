@@ -174,4 +174,7 @@ def study_detail(repo: StudyRequestRepository, study: StudyRequest) -> dict[str,
             for item in repo.list_reanalyses(study.id)
         ],
         "analyzed_genes": analyzed_genes(repo, study),
+        # Recepción administrativa de datos: null hasta que administración la registra.
+        "data_received_at": study.data_received_at,
+        "data_received_by_user_id": study.data_received_by_user_id,
     }

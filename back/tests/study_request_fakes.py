@@ -159,6 +159,8 @@ class InMemoryStudyRequestRepository:
             "created_at": _now(),
             "pathologies": tuple(pathologies),
             "genes": tuple(genes),
+            "data_received_at": None,
+            "data_received_by_user_id": None,
         }
         return self.get_study(study_id)
 
@@ -189,6 +191,22 @@ class InMemoryStudyRequestRepository:
         if data is None or data["status"] != expected:
             return False
         data["status"] = new
+        return True
+
+    def register_data_reception(self, study_id, *, user_id, received_at):
+        data = self.s["studies"].get(study_id)
+        if (
+            data is None
+            or data["status"] != StudyStatus.IN_TRANSIT_TO_KOREA
+            or data.get("data_received_at") is not None
+            or data.get("data_received_by_user_id") is not None
+        ):
+            return False
+        data.update(
+            status=StudyStatus.IN_BIOINFORMATICS,
+            data_received_at=received_at,
+            data_received_by_user_id=user_id,
+        )
         return True
 
     # --- presupuesto ---

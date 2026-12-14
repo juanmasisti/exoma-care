@@ -99,6 +99,11 @@ test('el mapa muestra un marcador por centro y elegir uno marca su tarjeta',asyn
   const markers=[...map.querySelectorAll('path.leaflet-interactive')]
   assert.equal(markers.length,3)
   assert.match(map.textContent,/OpenStreetMap/)
+  // El túnel responde con Referrer-Policy: same-origin y OSM bloquea los tiles sin Referer: se fuerza en cada tile.
+  const tiles=[...map.querySelectorAll('img.leaflet-tile')]
+  assert.ok(tiles.length>0)
+  assert.ok(tiles.every((tile)=>tile.src.startsWith('https://tile.openstreetmap.org/')))
+  assert.ok(tiles.every((tile)=>tile.referrerPolicy==='strict-origin-when-cross-origin'))
   await act(async()=>markers[1].dispatchEvent(new dom.MouseEvent('click',{bubbles:true})))
   assert.deepEqual(centerButtons().map((b)=>b.getAttribute('aria-pressed')),['false','true','false'])
 })
