@@ -5,12 +5,16 @@ import Filtros from './Filtros.jsx'
 import RemuestreoPorCentro from './paneles/RemuestreoPorCentro.jsx'
 import { PANELES_DEMANDA_CLINICA } from './paneles/demandaClinica.js'
 import { PANELES_ESTUDIOS_PAGOS } from './paneles/estudiosPagos.js'
+import ResultadosPorPatologia from './paneles/ResultadosPorPatologia.jsx'
+import TiemposBioinformatica from './paneles/TiemposBioinformatica.jsx'
+import PompeUrgente from './paneles/PompeUrgente.jsx'
 import Tarjetas from './Tarjetas.jsx'
 import '../estudios/estudios.css'
 import './indicadores.css'
 
 // Cada área suma su panel al final. Todos reciben los mismos filtros.
-const PANELES = [RemuestreoPorCentro, ...PANELES_ESTUDIOS_PAGOS, ...PANELES_DEMANDA_CLINICA]
+const PANELES = [RemuestreoPorCentro, ...PANELES_ESTUDIOS_PAGOS, ResultadosPorPatologia, TiemposBioinformatica, PompeUrgente,
+  ...PANELES_DEMANDA_CLINICA]
 
 // Fija hasta que exista el botón "Actualizar datos": los paneles ya la reciben y no habrá que tocarlos.
 const version = 0
