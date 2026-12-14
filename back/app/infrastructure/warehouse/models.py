@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.warehouse.session import WarehouseBase
@@ -66,3 +66,33 @@ class FactEstadoModel(WarehouseBase):
     entrada: Mapped[datetime] = mapped_column(DateTime)
     salida: Mapped[datetime | None] = mapped_column(DateTime)  # None: sigue en ese estado
     horas: Mapped[float | None] = mapped_column(Float)
+
+
+class DimPacienteModel(WarehouseBase):
+    """Perfil demográfico compartido; no representa una persona identificable."""
+    __tablename__ = "dim_paciente"
+    __table_args__ = (UniqueConstraint("rango_edad", "provincia", name="uq_dim_paciente_perfil"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    rango_edad: Mapped[str] = mapped_column(String(30))
+    orden_edad: Mapped[int] = mapped_column(Integer)
+    provincia: Mapped[str] = mapped_column(String(60))
+
+
+class DimMedicoModel(WarehouseBase):
+    """Médico solicitante seudonimizado; el identificador permite vincularlo al origen."""
+    __tablename__ = "dim_medico"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    medico_origen_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    etiqueta: Mapped[str] = mapped_column(String(80))
+    especialidad: Mapped[str] = mapped_column(String(100))
+
+
+class DimPatologiaModel(WarehouseBase):
+    """Patologías efectivamente solicitadas, identificadas por su código Apigen."""
+    __tablename__ = "dim_patologia"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    codigo: Mapped[str] = mapped_column(String(100), unique=True)
+    nombre: Mapped[str] = mapped_column(String(200))

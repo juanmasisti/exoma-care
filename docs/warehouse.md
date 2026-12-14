@@ -15,7 +15,7 @@ exoma_care.db  ──(solo lectura)──►  ETL (python -m etl)  ──►  wa
 |---|---|
 | Configuración (`WAREHOUSE_DATABASE_URL`, por defecto `sqlite:///./warehouse.db`) | `back/app/config.py` |
 | Conexión y `WarehouseBase` (Base propia, Alembic no la ve) | `back/app/infrastructure/warehouse/session.py` |
-| Tablas: `etl_runs`, `dim_fecha`, `dim_centro`, `fact_muestra` | `back/app/infrastructure/warehouse/models.py` |
+| Tablas: `etl_runs`, `dim_fecha`, `dim_centro`, `dim_paciente`, `dim_medico`, `dim_patologia`, `fact_muestra`, `fact_estado` | `back/app/infrastructure/warehouse/models.py` |
 | ETL: extract, staging, dimensiones y hechos de logística | `back/etl/` |
 | Clave de fecha (`fecha_id`, AAAAMMDD) | `back/app/domain/entities/indicators.py` |
 | Contrato, repositorio, servicio y rutas | `domain/interfaces/indicators_repository.py`, `infrastructure/warehouse/repository.py`, `use_cases/indicators.py`, `api/routes/indicators.py` |
@@ -48,6 +48,7 @@ puede borrar: la próxima corrida la rearma.
 ## Cómo sumar una fact nueva
 
 1. Si necesita tablas de la operativa, agregarlas a `TABLAS` en `etl/staging.py`.
+   Para tablas con proyección en `COLUMNAS`, agregar allí solo los campos necesarios.
 2. Si necesita una dimensión nueva, agregarla en `models.py` y cargarla en `etl/dimensions.py`.
 3. Agregar la fact en `models.py` y cargarla en `etl/facts_<area>.py`.
 4. Llamar a esa carga en `correr_etl` (`etl/__main__.py`).
@@ -68,3 +69,13 @@ puede borrar: la próxima corrida la rearma.
 
 Reglas: sin datos personales en dims ni facts (lo chequea un test), fechas pasadas de UTC a hora argentina
 con `TIMEZONE`, y estados comparados con los enums del dominio.
+
+## Dimensiones clínicas compartidas
+
+La carga incluye perfiles demográficos (`dim_paciente`), médicos solicitantes
+(`dim_medico`) y patologías observadas en solicitudes (`dim_patologia`). Se cargan en
+`etl/dimensions_clinica.py` y sus conteos aparecen en el resumen de cada corrida.
+
+Ver [contrato, diccionario y pruebas de las dimensiones clínicas](warehouse-clinica.md)
+antes de conectarlas a nuevas facts. El cargador devuelve las claves por estudio para
+la futura `fact_estudio`; esta etapa no agrega endpoints ni paneles de demanda.
