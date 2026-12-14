@@ -17,7 +17,7 @@ ESQUEMA = [
     "CREATE TABLE provinces (id INTEGER PRIMARY KEY, name TEXT)",
     "CREATE TABLE extraction_centers (id INTEGER PRIMARY KEY, name TEXT, city TEXT, province_id INTEGER)",
     "CREATE TABLE appointments (id INTEGER PRIMARY KEY, center_id INTEGER, starts_at DATETIME, status TEXT, "
-    "created_at DATETIME)",
+    "created_at DATETIME, study_id INTEGER)",
     "CREATE TABLE extraction_notices (id INTEGER PRIMARY KEY, received_at DATETIME)",
     "CREATE TABLE samples (id INTEGER PRIMARY KEY, study_id INTEGER, appointment_id INTEGER, "
     "extraction_notice_id INTEGER, volume_ml NUMERIC(5,2), status TEXT, is_current BOOLEAN)",
@@ -25,12 +25,20 @@ ESQUEMA = [
     "CREATE TABLE sample_sets (id INTEGER PRIMARY KEY, status TEXT, is_urgent BOOLEAN, created_at DATETIME, "
     "closed_at DATETIME)",
     "CREATE TABLE sample_set_items (id INTEGER PRIMARY KEY, sample_set_id INTEGER, sample_id INTEGER)",
+    # Parte bioinformática (Camila): estudios, patologías elegidas e historial de estados.
+    "CREATE TABLE studies (id INTEGER PRIMARY KEY, status TEXT, codigo_patologia TEXT, "
+    "original_study_id INTEGER, resultado_diagnostico TEXT, created_at DATETIME, patient_id INTEGER, "
+    "result_json TEXT)",
+    # Con datos personales que el ETL no debe copiar: solo pasa la fecha de nacimiento.
+    "CREATE TABLE patients (id INTEGER PRIMARY KEY, fecha_nacimiento DATE, dni TEXT, nombre TEXT)",
+    "CREATE TABLE study_pathologies (id INTEGER PRIMARY KEY, study_id INTEGER, code TEXT, name TEXT)",
+    "CREATE TABLE audit_log (id INTEGER PRIMARY KEY, at DATETIME, entity TEXT, entity_id INTEGER, changes TEXT)",
 ]
 
 DATOS = [
     "INSERT INTO provinces VALUES (1, 'Buenos Aires'), (2, 'Córdoba')",
     "INSERT INTO extraction_centers VALUES (1, 'Centro Norte', 'La Plata', 1), (2, 'Centro Sur', 'Córdoba', 2)",
-    "INSERT INTO appointments VALUES "
+    "INSERT INTO appointments (id, center_id, starts_at, status, created_at) VALUES "
     "(1, 1, '2026-12-09 13:00:00', 'attended', '2026-12-01 12:00:00'), "
     "(2, 1, '2026-12-09 14:00:00', 'attended', '2026-12-01 12:00:00'), "
     "(3, 2, '2026-12-10 13:00:00', 'attended', '2026-12-01 12:00:00'), "
@@ -47,6 +55,29 @@ DATOS = [
     "(4, 2, 'received', '2026-12-10 09:00:00'), (5, 3, 'ready_for_pickup', '2026-12-10 15:00:00')",
     "INSERT INTO sample_sets VALUES (1, 'closed', 0, '2026-12-01 12:00:00', '2026-12-04 00:00:00')",
     "INSERT INTO sample_set_items VALUES (1, 1, 2), (2, 1, 3)",
+    # Fabry: 1 positivo y 1 negativo. Pompe: 1 positivo (reanálisis, 04 UTC = 03 en Argentina) y 1 en análisis.
+    # El estudio 4 es de un bebé de 2 meses: Pompe urgente (menor de 4 meses al pedir el estudio).
+    "INSERT INTO studies (id, status, codigo_patologia, original_study_id, resultado_diagnostico, created_at, "
+    "patient_id) VALUES "
+    "(1, 'resultado_disponible', 'FABRY', NULL, 'positivo', '2026-12-01 15:00:00', 1), "
+    "(2, 'resultado_disponible', 'FABRY', NULL, 'negativo', '2026-12-02 15:00:00', 1), "
+    "(3, 'en_analisis', 'POMPE', NULL, NULL, '2026-12-03 15:00:00', 1), "
+    "(4, 'resultado_disponible', 'POMPE', 1, 'positivo', '2026-12-04 02:00:00', 2)",
+    # La provincia de un estudio sale del centro de su último turno: el 1 en Buenos Aires y el 4 en Córdoba.
+    "INSERT INTO appointments (id, center_id, starts_at, status, created_at, study_id) VALUES "
+    "(6, 1, '2026-12-01 13:00:00', 'attended', '2026-11-30 12:00:00', 1), "
+    "(7, 2, '2026-12-03 13:00:00', 'attended', '2026-12-02 12:00:00', 4)",
+    "INSERT INTO patients VALUES (1, '1990-05-14', 'DNI-PRIVADO', 'Nombre privado'), "
+    "(2, '2026-10-01', 'DNI-BEBE', 'Bebé privado')",
+    "INSERT INTO study_pathologies VALUES "
+    "(1, 1, 'FABRY', 'Fabry'), (2, 2, 'FABRY', 'Fabry'), (3, 3, 'POMPE', 'Pompe'), (4, 4, 'POMPE', 'Pompe')",
+    # Estudio 1: 24 h en área y 24 h en análisis (todos los cambios el mismo día UTC, sin cruzar medianoche AR).
+    "INSERT INTO audit_log VALUES "
+    "(1, '2026-12-01 16:00:00', 'studies', 1, '{\"status\": [\"pagado\", \"en_area_bioinformatica\"]}'), "
+    "(2, '2026-12-02 16:00:00', 'studies', 1, '{\"status\": [\"en_area_bioinformatica\", \"en_analisis\"]}'), "
+    "(3, '2026-12-03 16:00:00', 'studies', 1, '{\"status\": [\"en_analisis\", \"resultado_disponible\"]}'), "
+    # Estudio 4 (Pompe urgente): resultado 24 h después de pedirlo.
+    "(4, '2026-12-05 02:00:00', 'studies', 4, '{\"status\": [\"en_analisis\", \"resultado_disponible\"]}')",
 ]
 
 
