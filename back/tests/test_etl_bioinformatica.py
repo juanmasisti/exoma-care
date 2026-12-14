@@ -83,3 +83,32 @@ def test_staging_no_copia_datos_personales_ni_resultados_completos(origen, desti
         estudios = [c[1] for c in conn.execute(text("PRAGMA table_info(stg_studies)"))]
     assert pacientes == ["id", "fecha_nacimiento"]
     assert "result_json" not in estudios and "resultado_diagnostico" in estudios
+
+
+def test_provincia_por_el_centro_del_ultimo_turno(http):
+    # Estudio 1 (Fabry) tuvo turno en Buenos Aires y el 4 (Pompe) en Córdoba.
+    def pedir(ruta, provincia):
+        return http.get(f"/api/indicadores/{ruta}", headers=login(http, 1), params={"provincia": provincia}).json()
+    assert [f["codigo"] for f in pedir("resultados-por-patologia", "Córdoba")] == ["POMPE"]
+    assert [f["codigo"] for f in pedir("resultados-por-patologia", "Buenos Aires")] == ["FABRY"]
+    assert [f["grupo"] for f in pedir("pompe-urgente", "Córdoba")] == ["Pompe urgente"]
+    assert [f["estado"] for f in pedir("tiempos-bioinformaticos", "Buenos Aires")] == [
+        "en_area_bioinformatica", "en_analisis"]
+    assert pedir("tiempos-bioinformaticos", "Córdoba") == []
+
+
+def test_sin_resultados_ni_tramos_terminados_no_devuelve_filas_en_cero():
+    # Patologías sin resultado y etapas sin tramos terminados en el período: sin fila, así el panel dice "sin datos".
+    from app.domain.entities.indicators import Filtros
+    from app.use_cases.indicators import IndicatorsService
+
+    class Repositorio:
+        def resultados_por_patologia(self, filtros):
+            return [{"codigo": "FABRY", "patologia": "Fabry", "con_resultado": 0, "positivos": 0}]
+
+        def tiempos_bioinformaticos(self, filtros):
+            return [{"estado": "en_analisis", "promedio_horas": None, "horas_total": None, "tramos": 0}]
+
+    servicio = IndicatorsService(Repositorio())
+    assert servicio.resultados_por_patologia(Filtros()) == []
+    assert servicio.tiempos_bioinformaticos(Filtros()) == []

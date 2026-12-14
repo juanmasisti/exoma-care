@@ -17,7 +17,7 @@ ESQUEMA = [
     "CREATE TABLE provinces (id INTEGER PRIMARY KEY, name TEXT)",
     "CREATE TABLE extraction_centers (id INTEGER PRIMARY KEY, name TEXT, city TEXT, province_id INTEGER)",
     "CREATE TABLE appointments (id INTEGER PRIMARY KEY, center_id INTEGER, starts_at DATETIME, status TEXT, "
-    "created_at DATETIME)",
+    "created_at DATETIME, study_id INTEGER)",
     "CREATE TABLE extraction_notices (id INTEGER PRIMARY KEY, received_at DATETIME)",
     "CREATE TABLE samples (id INTEGER PRIMARY KEY, study_id INTEGER, appointment_id INTEGER, "
     "extraction_notice_id INTEGER, volume_ml NUMERIC(5,2), status TEXT, is_current BOOLEAN)",
@@ -38,7 +38,7 @@ ESQUEMA = [
 DATOS = [
     "INSERT INTO provinces VALUES (1, 'Buenos Aires'), (2, 'Córdoba')",
     "INSERT INTO extraction_centers VALUES (1, 'Centro Norte', 'La Plata', 1), (2, 'Centro Sur', 'Córdoba', 2)",
-    "INSERT INTO appointments VALUES "
+    "INSERT INTO appointments (id, center_id, starts_at, status, created_at) VALUES "
     "(1, 1, '2026-12-09 13:00:00', 'attended', '2026-12-01 12:00:00'), "
     "(2, 1, '2026-12-09 14:00:00', 'attended', '2026-12-01 12:00:00'), "
     "(3, 2, '2026-12-10 13:00:00', 'attended', '2026-12-01 12:00:00'), "
@@ -63,6 +63,10 @@ DATOS = [
     "(2, 'resultado_disponible', 'FABRY', NULL, 'negativo', '2026-12-02 15:00:00', 1), "
     "(3, 'en_analisis', 'POMPE', NULL, NULL, '2026-12-03 15:00:00', 1), "
     "(4, 'resultado_disponible', 'POMPE', 1, 'positivo', '2026-12-04 02:00:00', 2)",
+    # La provincia de un estudio sale del centro de su último turno: el 1 en Buenos Aires y el 4 en Córdoba.
+    "INSERT INTO appointments (id, center_id, starts_at, status, created_at, study_id) VALUES "
+    "(6, 1, '2026-12-01 13:00:00', 'attended', '2026-11-30 12:00:00', 1), "
+    "(7, 2, '2026-12-03 13:00:00', 'attended', '2026-12-02 12:00:00', 4)",
     "INSERT INTO patients VALUES (1, '1990-05-14', 'DNI-PRIVADO', 'Nombre privado'), "
     "(2, '2026-10-01', 'DNI-BEBE', 'Bebé privado')",
     "INSERT INTO study_pathologies VALUES "

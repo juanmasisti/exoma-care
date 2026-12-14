@@ -31,7 +31,8 @@ class IndicatorsService:
 
     def resultados_por_patologia(self, filtros: Filtros):
         """Pregunta 20: % de positivos sobre los estudios que ya tienen resultado, por patología."""
-        filas = self.repository.resultados_por_patologia(filtros)
+        # Solo las patologías con algún resultado en el período: si no, el gráfico queda vacío sin aviso.
+        filas = [fila for fila in self.repository.resultados_por_patologia(filtros) if fila["con_resultado"]]
         for fila in filas:
             fila["porcentaje"] = porcentaje(fila["positivos"], fila["con_resultado"])
         return filas
@@ -39,7 +40,8 @@ class IndicatorsService:
     def tiempos_bioinformaticos(self, filtros: Filtros):
         """Pregunta 5 (parte bio): horas promedio en área bioinformática y en análisis."""
         orden = ["en_area_bioinformatica", "en_analisis"]
-        filas = self.repository.tiempos_bioinformaticos(filtros)
+        # Solo etapas con algún tramo terminado: un estudio que sigue en la etapa todavía no tiene horas.
+        filas = [fila for fila in self.repository.tiempos_bioinformaticos(filtros) if fila["tramos"]]
         for fila in filas:
             fila["promedio_horas"] = round(fila["promedio_horas"], 2) if fila["promedio_horas"] is not None else 0.0
             fila["horas_total"] = round(fila["horas_total"], 2) if fila["horas_total"] is not None else 0.0

@@ -87,3 +87,4 @@ class FactResultadoModel(WarehouseBase):
     # Pregunta 7: Pompe en menor de 4 meses (regla del dominio) y días de la solicitud al resultado.
     es_pompe_urgente: Mapped[bool] = mapped_column(Boolean, default=False)
     dias_hasta_resultado: Mapped[float | None] = mapped_column(Float)
+    centro_id: Mapped[int | None] = mapped_column(ForeignKey("dim_centro.id"))  # último turno: da la provincia

@@ -33,8 +33,7 @@ def correr_etl(origen, destino) -> dict:
             centros = cargar_dim_centro(session)
             muestras = leer_muestras(session)
             filas = {"fact_muestra": cargar_fact_muestra(session, muestras, centros),
-                     "fact_resultado": cargar_fact_resultado(session, leer_estudios(session)),
-                     "fact_estado_bio": cargar_fact_estado_bio(session)}
+                     **cargar_bioinformatica(session, centros)}
             corrida.status, corrida.detail = "ok", json.dumps(filas)
         except Exception as error:
             session.rollback()
@@ -45,6 +44,14 @@ def correr_etl(origen, destino) -> dict:
             session.merge(corrida)
             session.commit()
     return filas
+
+
+def cargar_bioinformatica(session, centros) -> dict[str, int]:
+    """Hechos de bioinformática (Camila). La provincia de cada estudio sale del centro de su último turno."""
+    estudios = leer_estudios(session)
+    centros_por_estudio = {e.id: centros.get(e.centro_origen_id) for e in estudios}
+    return {"fact_resultado": cargar_fact_resultado(session, estudios, centros),
+            "fact_estado_bio": cargar_fact_estado_bio(session, centros_por_estudio)}
 
 
 if __name__ == "__main__":

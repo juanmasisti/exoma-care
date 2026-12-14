@@ -28,7 +28,9 @@ def _momento(valor) -> datetime:
 def leer_estudios(session):
     return session.execute(text(
         "SELECT s.id, s.status, s.original_study_id, s.resultado_diagnostico, s.created_at, "
-        "p.code, p.name, pa.fecha_nacimiento FROM stg_studies s "
+        "p.code, p.name, pa.fecha_nacimiento, "
+        "(SELECT a.center_id FROM stg_appointments a WHERE a.study_id = s.id "
+        " ORDER BY a.created_at DESC, a.id DESC LIMIT 1) AS centro_origen_id FROM stg_studies s "
         "JOIN stg_study_pathologies p ON p.study_id = s.id "
         "LEFT JOIN stg_patients pa ON pa.id = s.patient_id ORDER BY s.id, p.code")).all()
 
@@ -41,7 +43,7 @@ def _es_urgente(codigos, nacimiento, creado) -> bool:
     return is_urgent_pompe(codigos, nacido, pompe_reference_date(_momento(creado)))
 
 
-def cargar_fact_resultado(session, estudios) -> int:
+def cargar_fact_resultado(session, estudios, centros: dict[int, int]) -> int:
     codigos: dict[int, list[str]] = {}
     for estudio in estudios:
         codigos.setdefault(estudio.id, []).append(estudio.code)
@@ -60,7 +62,8 @@ def cargar_fact_resultado(session, estudios) -> int:
             es_reanalisis=estudio.original_study_id is not None,
             es_pompe_urgente=_es_urgente(codigos[estudio.id], estudio.fecha_nacimiento, estudio.created_at),
             dias_hasta_resultado=round((resultado - _momento(estudio.created_at)).total_seconds() / 86400, 2)
-            if resultado else None))
+            if resultado else None,
+            centro_id=centros.get(estudio.centro_origen_id)))
     return len(estudios)
 
 
@@ -77,7 +80,7 @@ def _eventos_por_estudio(session):
     return por_estudio
 
 
-def cargar_fact_estado_bio(session) -> int:
+def cargar_fact_estado_bio(session, centros_por_estudio: dict[int, int | None]) -> int:
     cargadas = 0
     for estudio_id, eventos in _eventos_por_estudio(session).items():
         for indice, (entrada, estado) in enumerate(eventos):
@@ -86,7 +89,7 @@ def cargar_fact_estado_bio(session) -> int:
             salida = eventos[indice + 1][0] if indice + 1 < len(eventos) else None
             session.add(FactEstadoModel(
                 entidad="estudio", entidad_origen_id=estudio_id, estado=estado,
-                fecha_id=fecha_id(dia_argentina(entrada)), centro_id=None,
+                fecha_id=fecha_id(dia_argentina(entrada)), centro_id=centros_por_estudio.get(estudio_id),
                 entrada=entrada.replace(tzinfo=None),
                 salida=salida.replace(tzinfo=None) if salida else None,
                 horas=(salida - entrada).total_seconds() / 3600 if salida else None))
