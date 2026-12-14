@@ -31,6 +31,7 @@ exoma_care.db  ──(solo lectura)──►  ETL (python -m etl)  ──►  wa
 | GET | `/api/indicadores/remuestreo-por-centro` | gerente, super admin | Por centro: `nombre`, `provincia`, `total`, `descartadas`, `porcentaje` (mayor primero) |
 | GET | `/api/indicadores/resultados-por-patologia` | gerente, super admin | Por patología: `codigo`, `patologia`, `con_resultado`, `positivos`, `porcentaje` de positivos (pregunta 20) |
 | GET | `/api/indicadores/tiempos-bioinformaticos` | gerente, super admin | Por etapa bio: `estado`, `promedio_horas`, `horas_total`, `tramos` desde `fact_estado` (pregunta 5, parte bio) |
+| GET | `/api/indicadores/pompe-urgente` | gerente, super admin | `grupo` (Pompe urgente o Resto), `estudios`, `dias_promedio` de la solicitud al resultado (pregunta 7). Urgente: Pompe en menor de 4 meses, la misma regla que los lotes |
 
 Los endpoints con datos aceptan `?desde=&hasta=&provincia=` (fechas `AAAA-MM-DD`); `desde` posterior a
 `hasta` da 422.

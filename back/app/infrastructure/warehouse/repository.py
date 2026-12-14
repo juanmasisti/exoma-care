@@ -46,14 +46,26 @@ class SQLAlchemyIndicatorsRepository:
 
     def resultados_por_patologia(self, filtros):
         # Sin centro en esta tabla: el filtro de provincia no aplica (con_provincia=False).
+        # Los códigos de Apigen no distinguen mayúsculas (el catálogo DEMO usa "fabry"): se agrupan juntos.
+        codigo = func.upper(FactResultadoModel.patologia_codigo)
         consulta = (
-            select(FactResultadoModel.patologia_codigo.label("codigo"),
-                   FactResultadoModel.patologia_nombre.label("patologia"),
+            select(codigo.label("codigo"),
+                   func.max(FactResultadoModel.patologia_nombre).label("patologia"),
                    contar_si(FactResultadoModel.con_resultado).label("con_resultado"),
                    contar_si(FactResultadoModel.positivo).label("positivos"))
-            .group_by(FactResultadoModel.patologia_codigo, FactResultadoModel.patologia_nombre)
-            .order_by(FactResultadoModel.patologia_nombre))
+            .group_by(codigo)
+            .order_by(func.max(FactResultadoModel.patologia_nombre)))
         return self._filas(filtrar(consulta, FactResultadoModel.fecha_id, filtros, con_provincia=False))
+
+    def tiempos_hasta_resultado(self, filtros):
+        """Pregunta 7: un estudio por fila (fact_resultado tiene una por patología), con resultado y sus días."""
+        por_estudio = (
+            select(FactResultadoModel.estudio_origen_id,
+                   func.max(FactResultadoModel.es_pompe_urgente).label("urgente"),
+                   func.max(FactResultadoModel.dias_hasta_resultado).label("dias"))
+            .where(FactResultadoModel.dias_hasta_resultado.is_not(None))
+            .group_by(FactResultadoModel.estudio_origen_id))
+        return self._filas(filtrar(por_estudio, FactResultadoModel.fecha_id, filtros, con_provincia=False))
 
     def tiempos_bioinformaticos(self, filtros):
         # Promedio de horas por etapa bioinformática, desde fact_estado (entidad='estudio').

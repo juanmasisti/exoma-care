@@ -44,3 +44,13 @@ class IndicatorsService:
             fila["promedio_horas"] = round(fila["promedio_horas"], 2) if fila["promedio_horas"] is not None else 0.0
             fila["horas_total"] = round(fila["horas_total"], 2) if fila["horas_total"] is not None else 0.0
         return sorted(filas, key=lambda fila: orden.index(fila["estado"]) if fila["estado"] in orden else len(orden))
+
+    def pompe_urgente(self, filtros: Filtros):
+        """Pregunta 7: días promedio de la solicitud al resultado, Pompe urgente contra el resto."""
+        grupos = {True: [], False: []}
+        for fila in self.repository.tiempos_hasta_resultado(filtros):
+            grupos[bool(fila["urgente"])].append(fila["dias"])
+        return [{"grupo": nombre, "estudios": len(grupos[urgente]),
+                 "dias_promedio": round(sum(grupos[urgente]) / len(grupos[urgente]), 1)}
+                for urgente, nombre in ((True, "Pompe urgente"), (False, "Resto"))
+                if grupos[urgente]]

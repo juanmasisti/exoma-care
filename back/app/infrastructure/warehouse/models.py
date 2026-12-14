@@ -84,3 +84,6 @@ class FactResultadoModel(WarehouseBase):
     con_resultado: Mapped[bool] = mapped_column(Boolean)
     positivo: Mapped[bool] = mapped_column(Boolean)
     es_reanalisis: Mapped[bool] = mapped_column(Boolean)
+    # Pregunta 7: Pompe en menor de 4 meses (regla del dominio) y días de la solicitud al resultado.
+    es_pompe_urgente: Mapped[bool] = mapped_column(Boolean, default=False)
+    dias_hasta_resultado: Mapped[float | None] = mapped_column(Float)

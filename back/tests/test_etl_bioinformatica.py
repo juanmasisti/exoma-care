@@ -62,3 +62,24 @@ def test_tiempos_bio_filtro_fechas(http):
 
 def test_paciente_no_ve_tiempos_bio(http):
     assert http.get("/api/indicadores/tiempos-bioinformaticos", headers=login(http, 2)).status_code == 403
+
+
+def test_pompe_urgente_contra_el_resto(http):
+    # Estudio 4: bebé de 2 meses con Pompe, resultado en 1 día. Estudio 1: Fabry, resultado en 2,04 días.
+    respuesta = http.get("/api/indicadores/pompe-urgente", headers=login(http, 1))
+    assert respuesta.status_code == 200
+    assert respuesta.json() == [{"grupo": "Pompe urgente", "estudios": 1, "dias_promedio": 1.0},
+                                {"grupo": "Resto", "estudios": 1, "dias_promedio": 2.0}]
+
+
+def test_paciente_no_ve_pompe_urgente(http):
+    assert http.get("/api/indicadores/pompe-urgente", headers=login(http, 2)).status_code == 403
+
+
+def test_staging_no_copia_datos_personales_ni_resultados_completos(origen, destino):
+    correr_etl(origen, destino)
+    with destino.connect() as conn:
+        pacientes = [c[1] for c in conn.execute(text("PRAGMA table_info(stg_patients)"))]
+        estudios = [c[1] for c in conn.execute(text("PRAGMA table_info(stg_studies)"))]
+    assert pacientes == ["id", "fecha_nacimiento"]
+    assert "result_json" not in estudios and "resultado_diagnostico" in estudios

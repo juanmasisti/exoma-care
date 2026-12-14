@@ -11,7 +11,9 @@ from datetime import UTC, datetime
 from sqlalchemy import text
 
 from app.domain.entities.indicators import fecha_id
-from app.domain.entities.study import BIOINFORMATICS_STATUSES
+from app.domain.entities.logistics import is_urgent_pompe
+from app.domain.entities.study import BIOINFORMATICS_STATUSES, StudyStatus
+from app.use_cases.sample_sets import pompe_reference_date
 from app.infrastructure.warehouse.models import FactEstadoModel, FactResultadoModel
 from etl.facts_logistica import dia_argentina
 
@@ -26,13 +28,28 @@ def _momento(valor) -> datetime:
 def leer_estudios(session):
     return session.execute(text(
         "SELECT s.id, s.status, s.original_study_id, s.resultado_diagnostico, s.created_at, "
-        "p.code, p.name FROM stg_studies s "
-        "JOIN stg_study_pathologies p ON p.study_id = s.id ORDER BY s.id, p.code")).all()
+        "p.code, p.name, pa.fecha_nacimiento FROM stg_studies s "
+        "JOIN stg_study_pathologies p ON p.study_id = s.id "
+        "LEFT JOIN stg_patients pa ON pa.id = s.patient_id ORDER BY s.id, p.code")).all()
+
+
+def _es_urgente(codigos, nacimiento, creado) -> bool:
+    """Misma regla que el armado de lotes: Pompe en menor de 4 meses al dar de alta el estudio."""
+    if nacimiento is None:
+        return False
+    nacido = nacimiento if not isinstance(nacimiento, str) else datetime.fromisoformat(nacimiento).date()
+    return is_urgent_pompe(codigos, nacido, pompe_reference_date(_momento(creado)))
 
 
 def cargar_fact_resultado(session, estudios) -> int:
+    codigos: dict[int, list[str]] = {}
+    for estudio in estudios:
+        codigos.setdefault(estudio.id, []).append(estudio.code)
+    eventos = _eventos_por_estudio(session)
     for estudio in estudios:
         con_resultado = bool(estudio.resultado_diagnostico)
+        resultado = next((at for at, estado in eventos.get(estudio.id, ())
+                          if estado == StudyStatus.RESULT_AVAILABLE.value), None)
         session.add(FactResultadoModel(
             estudio_origen_id=estudio.id,
             fecha_id=fecha_id(dia_argentina(estudio.created_at)),
@@ -40,7 +57,10 @@ def cargar_fact_resultado(session, estudios) -> int:
             estado_actual=str(estudio.status),
             con_resultado=con_resultado,
             positivo=estudio.resultado_diagnostico == "positivo",
-            es_reanalisis=estudio.original_study_id is not None))
+            es_reanalisis=estudio.original_study_id is not None,
+            es_pompe_urgente=_es_urgente(codigos[estudio.id], estudio.fecha_nacimiento, estudio.created_at),
+            dias_hasta_resultado=round((resultado - _momento(estudio.created_at)).total_seconds() / 86400, 2)
+            if resultado else None))
     return len(estudios)
 
 

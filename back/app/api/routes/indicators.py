@@ -92,3 +92,15 @@ class TiemposBioinformaticosResponse(BaseModel):
 def tiempos_bioinformaticos(_=Depends(gerencia), filtros: Filtros = Depends(get_filtros),
                              service: IndicatorsService = Depends(get_service)):
     return service.tiempos_bioinformaticos(filtros)
+
+
+class PompeUrgenteResponse(BaseModel):
+    grupo: str
+    estudios: int
+    dias_promedio: float
+
+
+@router.get("/pompe-urgente", response_model=list[PompeUrgenteResponse])
+def pompe_urgente(_=Depends(gerencia), filtros: Filtros = Depends(get_filtros),
+                  service: IndicatorsService = Depends(get_service)):
+    return service.pompe_urgente(filtros)
