@@ -77,9 +77,9 @@ el profesor**.
   `UPDATE ... RETURNING` se cierra.
 - Los atributos se leen de la sesión: un atributo expirado o con `server_default` saldría como `None`.
   Hoy no pasa (`expire_on_commit=False`, sin `server_default` en las tablas auditadas).
-- Avisar a Tomás: `studies` no está auditada: en Seguimiento, "Datos recibidos", "En análisis" y "Resultado
-  disponible" no tienen fecha, por eso el bloque se llama "Fechas de tu muestra". Si Tomás suma
-  `studies` a la lista, se pueden agregar.
+- `studies` ya se audita (14/12/2026, Tomás, para los tiempos por etapa del data warehouse). Lo ve
+  el super admin; el administrativo sigue viendo solo logística. Falta, si se quiere, sumar a
+  Seguimiento las fechas de "Datos recibidos", "En análisis" y "Resultado disponible".
 - Avisar a Juanma (`reconcile_legacy_family_revision.py`: `0022` y `audit_log`) y al dueño de
   `reconcile_legacy_bioinformatics_revision.py` (`audit_log` excluida como las tablas de la 0018).
 - Los campos se muestran al personal con su nombre técnico (`picked_up_at: — → ...`). Si el

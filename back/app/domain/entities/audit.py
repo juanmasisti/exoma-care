@@ -17,8 +17,10 @@ AUDITED_TABLES = {
     "route_pickups": ("route_stops", "stop_id"),
     "sample_sets": None,
     "sample_set_items": ("sample_sets", "sample_set_id"),
+    # Estudios (Tomás): el cambio de estado con su fecha alimenta los tiempos por etapa del warehouse.
+    "studies": None,
 }
-LOGISTICS_TABLES = frozenset(AUDITED_TABLES)
+LOGISTICS_TABLES = frozenset(AUDITED_TABLES) - {"studies"}
 
 # Columnas que nunca se guardan, se audite la tabla que se audite: contraseñas, tokens, claves y secretos.
 # Por palabra del nombre (password_hash, access_token, api_key, webhook_secret) y no por subcadena, para no tapar
