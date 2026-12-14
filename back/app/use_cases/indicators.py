@@ -1,12 +1,13 @@
 from app.domain.entities.indicators import Filtros
 from app.domain.interfaces.indicators_repository import IndicatorsRepository
+from app.use_cases.indicators_estudios import EstudiosPagosIndicadores
 
 
 def porcentaje(parte, total) -> float:
     return round(100 * parte / total, 1) if total else 0.0
 
 
-class IndicatorsService:
+class IndicatorsService(EstudiosPagosIndicadores):  # cada área suma su mezcla
     def __init__(self, repository: IndicatorsRepository):
         self.repository = repository
 
@@ -20,7 +21,8 @@ class IndicatorsService:
         """Los números grandes de arriba. Cada área suma los suyos."""
         centros = self.repository.muestras_por_centro(filtros)
         muestras = sum(c["total"] for c in centros)
-        return {"muestras": muestras, "tasa_remuestreo": porcentaje(sum(c["descartadas"] for c in centros), muestras)}
+        return {"muestras": muestras, "tasa_remuestreo": porcentaje(sum(c["descartadas"] for c in centros), muestras),
+                **self.resumen_estudios_pagos(filtros)}
 
     def remuestreo_por_centro(self, filtros: Filtros):
         filas = self.repository.muestras_por_centro(filtros)

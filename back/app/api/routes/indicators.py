@@ -35,6 +35,11 @@ class EstadoResponse(BaseModel):
 class ResumenResponse(BaseModel):
     muestras: int
     tasa_remuestreo: float
+    # Estudios y pagos (Tomás).
+    estudios: int = 0
+    dias_punta_a_punta: float | None = None
+    ingresos_usd_cents: int = 0
+    ingresos_ars_cents: int = 0
 
 
 class RemuestreoResponse(BaseModel):
