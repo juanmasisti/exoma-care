@@ -8,12 +8,13 @@ TABLAS = ["provinces", "extraction_centers", "appointments", "extraction_notices
           "payment_attempts", "provider_payments", "invoices", "audit_log"]
 
 # Lista explícita: agregar columnas operativas no debe copiar credenciales o historias.
-# La fecha de nacimiento se necesita para calcular edad a la fecha de la solicitud;
-# permanece únicamente en staging, no en dimensiones ni hechos.
+# La fecha de nacimiento se necesita para calcular la edad a la fecha de la solicitud (Juanma) y si un Pompe
+# es urgente (Camila); permanece únicamente en staging, no en dimensiones ni hechos.
 COLUMNAS = {
     "patients": ("id", "fecha_nacimiento"),
     "users": ("id", "specialty"),
-    "studies": ("id", "patient_id", "physician_id", "created_at", "status", "original_study_id"),
+    "studies": ("id", "patient_id", "physician_id", "created_at", "status", "original_study_id",
+                "resultado_diagnostico"),
     "study_pathologies": ("study_id", "code", "name"),
     # Estudios y pagos (Tomás): sin URLs de simulación, links de pago ni datos de la factura.
     "study_budgets": ("id", "study_id", "total_cents", "issued_at", "payment_mode", "insurer_external_id",

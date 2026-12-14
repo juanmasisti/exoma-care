@@ -169,3 +169,23 @@ class FactPagoModel(WarehouseBase):
     paciente_ars_cents: Mapped[int | None] = mapped_column(Integer)  # None: pago anterior a la cotización en pesos
     cuotas: Mapped[int | None] = mapped_column(Integer)  # Mercado Pago; 1 en efectivo; None si no pagó el paciente
     factura_estado: Mapped[str] = mapped_column(String(20))  # emitida, error, pendiente o sin_factura
+class FactResultadoModel(WarehouseBase):
+    """Slice bioinformático del hecho de estudios (pregunta 20), sin depender de
+    fact_estudio (Tomás) ni de dim_patologia (Juanma): una fila por estudio y patología elegida.
+    estudio_origen_id es la clave para plegarlo en fact_estudio al integrar."""
+    __tablename__ = "fact_resultado"
+    __table_args__ = (UniqueConstraint("estudio_origen_id", "patologia_codigo", name="uq_fact_resultado_estudio_patologia"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    estudio_origen_id: Mapped[int] = mapped_column(Integer)
+    fecha_id: Mapped[int] = mapped_column(ForeignKey("dim_fecha.id"))  # día de alta del estudio (hora Argentina)
+    patologia_codigo: Mapped[str] = mapped_column(String(100))
+    patologia_nombre: Mapped[str] = mapped_column(String(200))
+    estado_actual: Mapped[str] = mapped_column(String(40))
+    con_resultado: Mapped[bool] = mapped_column(Boolean)
+    positivo: Mapped[bool] = mapped_column(Boolean)
+    es_reanalisis: Mapped[bool] = mapped_column(Boolean)
+    # Pregunta 7: Pompe en menor de 4 meses (regla del dominio) y días de la solicitud al resultado.
+    es_pompe_urgente: Mapped[bool] = mapped_column(Boolean, default=False)
+    dias_hasta_resultado: Mapped[float | None] = mapped_column(Float)
+    centro_id: Mapped[int | None] = mapped_column(ForeignKey("dim_centro.id"))  # último turno: da la provincia

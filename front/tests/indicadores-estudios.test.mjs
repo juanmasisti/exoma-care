@@ -26,6 +26,8 @@ const RESPUESTAS = {
   'cupones-por-medico': [{ etiqueta: 'Médico #11', especialidad: 'Pediatría', cupones: 1, descuento_usd_cents: 1120 }],
   'ingresos-por-patologia': [{ codigo: 'POMPE', nombre: 'Enfermedad de Pompe', pagos: 1, usd_cents: 54880, ticket_promedio_usd_cents: 54880 }],
   'reanalisis-por-patologia': [],
+  // Paneles de Camila: también están en la página.
+  'resultados-por-patologia': [], 'tiempos-bioinformaticos': [], 'pompe-urgente': [],
 }
 
 before(async () => {
@@ -62,13 +64,13 @@ async function render() {
 const titulos = () => [...container.querySelectorAll('.ind-panel h2')].map((h) => h.textContent)
 const panel = (id) => container.querySelector(`[aria-labelledby="${id}"]`)
 
-test('muestra un panel por pregunta de estudios y pagos, después del de remuestreo', async () => {
+test('muestra un panel por pregunta de estudios y pagos, entre el de remuestreo y los de bioinformática', async () => {
   await render()
   assert.deepEqual(titulos(), ['Remuestreo por centro', 'Estudios solicitados por mes', 'Estudios por patología',
     'Embudo de estudios', 'Duración de punta a punta', 'Reanálisis por patología', 'Ingresos por mes (dólares)',
     'Cobrado en pesos por mes', 'Obras sociales más usadas', 'Cobertura promedio por obra social',
     'Coberturas autorizadas y rechazadas', 'Medios de pago', 'Pagos en cuotas', 'Descuentos con cupones por médico',
-    'Ingresos por patología'])
+    'Ingresos por patología', 'Resultados por patología', 'Tiempos en bioinformática', 'Pompe urgente contra el resto'])
 })
 
 test('las tarjetas suman estudios, ingresos en dólares y días de punta a punta', async () => {

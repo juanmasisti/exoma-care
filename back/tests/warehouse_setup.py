@@ -18,7 +18,8 @@ ESQUEMA = [
     "nombre TEXT, clinical_summary TEXT, created_by_physician_id INTEGER)",
     "CREATE TABLE users (id INTEGER PRIMARY KEY, specialty TEXT, first_name TEXT, email TEXT, password_hash TEXT)",
     "CREATE TABLE studies (id INTEGER PRIMARY KEY, patient_id INTEGER, physician_id INTEGER, "
-    "created_at DATETIME, codigo_patologia TEXT, status TEXT DEFAULT 'creado', original_study_id INTEGER)",
+    "created_at DATETIME, codigo_patologia TEXT, status TEXT DEFAULT 'creado', original_study_id INTEGER, "
+    "resultado_diagnostico TEXT, result_json TEXT)",
     "CREATE TABLE study_pathologies (study_id INTEGER, code TEXT, name TEXT)",
     "CREATE TABLE provinces (id INTEGER PRIMARY KEY, name TEXT)",
     "CREATE TABLE extraction_centers (id INTEGER PRIMARY KEY, name TEXT, city TEXT, province_id INTEGER)",
@@ -72,9 +73,38 @@ DATOS = [
 ]
 
 
-def crear_origen(ruta):
+# Estudios de bioinformática (Camila). Aparte de la base común: Juanma y Tomás cargan sus propios estudios
+# y los ids chocarían. Los usa test_etl_bioinformatica con su propio fixture `origen`.
+DATOS_BIOINFORMATICA = [
+    # Fabry: 1 positivo y 1 negativo. Pompe: 1 positivo (reanálisis, 04 UTC = 03 en Argentina) y 1 en análisis.
+    # El estudio 4 es de un bebé de 2 meses: Pompe urgente (menor de 4 meses al pedir el estudio).
+    "INSERT INTO studies (id, status, codigo_patologia, original_study_id, resultado_diagnostico, created_at, "
+    "patient_id) VALUES "
+    "(1, 'resultado_disponible', 'FABRY', NULL, 'positivo', '2026-12-01 15:00:00', 1), "
+    "(2, 'resultado_disponible', 'FABRY', NULL, 'negativo', '2026-12-02 15:00:00', 1), "
+    "(3, 'en_analisis', 'POMPE', NULL, NULL, '2026-12-03 15:00:00', 1), "
+    "(4, 'resultado_disponible', 'POMPE', 1, 'positivo', '2026-12-04 02:00:00', 2)",
+    # La provincia de un estudio sale del centro de su último turno: el 1 en Buenos Aires y el 4 en Córdoba.
+    "INSERT INTO appointments (id, center_id, starts_at, status, created_at, study_id) VALUES "
+    "(6, 1, '2026-12-01 13:00:00', 'attended', '2026-11-30 12:00:00', 1), "
+    "(7, 2, '2026-12-03 13:00:00', 'attended', '2026-12-02 12:00:00', 4)",
+    "INSERT INTO patients (id, fecha_nacimiento, dni, nombre) VALUES (1, '1990-05-14', 'DNI-PRIVADO', 'Nombre privado'), "
+    "(2, '2026-10-01', 'DNI-BEBE', 'Bebé privado')",
+    "INSERT INTO study_pathologies (study_id, code, name) VALUES "
+    "(1, 'FABRY', 'Fabry'), (2, 'FABRY', 'Fabry'), (3, 'POMPE', 'Pompe'), (4, 'POMPE', 'Pompe')",
+    # Estudio 1: 24 h en área y 24 h en análisis (todos los cambios el mismo día UTC, sin cruzar medianoche AR).
+    "INSERT INTO audit_log (id, at, entity, entity_id, changes) VALUES "
+    "(1, '2026-12-01 16:00:00', 'studies', 1, '{\"status\": [\"pagado\", \"en_area_bioinformatica\"]}'), "
+    "(2, '2026-12-02 16:00:00', 'studies', 1, '{\"status\": [\"en_area_bioinformatica\", \"en_analisis\"]}'), "
+    "(3, '2026-12-03 16:00:00', 'studies', 1, '{\"status\": [\"en_analisis\", \"resultado_disponible\"]}'), "
+    # Estudio 4 (Pompe urgente): resultado 24 h después de pedirlo.
+    "(4, '2026-12-05 02:00:00', 'studies', 4, '{\"status\": [\"en_analisis\", \"resultado_disponible\"]}')",
+]
+
+
+def crear_origen(ruta, extra=()):
     with create_engine(f"sqlite:///{ruta}").begin() as conn:
-        for sql in ESQUEMA + DATOS:
+        for sql in [*ESQUEMA, *DATOS, *extra]:
             conn.execute(text(sql))
     return create_engine(f"sqlite:///file:{ruta}?mode=ro&uri=true")
 

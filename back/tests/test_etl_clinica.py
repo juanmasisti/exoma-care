@@ -94,7 +94,7 @@ def test_solo_columnas_necesarias_y_sin_identidad_del_paciente(clinico, destino)
     inspector = inspect(destino)
     assert {c['name'] for c in inspector.get_columns('stg_patients')} == {'id', 'fecha_nacimiento'}
     assert {c['name'] for c in inspector.get_columns('stg_users')} == {'id', 'specialty'}
-    assert {c['name'] for c in inspector.get_columns('stg_studies')} == {'id', 'patient_id', 'physician_id', 'created_at', 'status', 'original_study_id'}
+    assert {c['name'] for c in inspector.get_columns('stg_studies')} == {'id', 'patient_id', 'physician_id', 'created_at', 'status', 'original_study_id', 'resultado_diagnostico'}
     assert {c['name'] for c in inspector.get_columns('dim_paciente')} == {'id', 'rango_edad', 'orden_edad', 'provincia'}
     with destino.connect() as c:
         assert c.execute(text('SELECT DISTINCT provincia FROM dim_paciente')).scalars().all() == ['Sin información']

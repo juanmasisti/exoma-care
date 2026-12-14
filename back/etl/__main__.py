@@ -16,6 +16,8 @@ from etl.facts_estudios import (
     cargar_fact_estado_estudios, cargar_fact_estudio, eventos_de_estado, leer_estudios, pagos_por_estudio,
 )
 from etl.facts_pagos import cargar_fact_pago, medicos_de_cupones
+from etl.facts_bioinformatica import cargar_fact_estado_bio, cargar_fact_resultado
+from etl.facts_bioinformatica import leer_estudios as leer_estudios_bio
 from etl.facts_logistica import cargar_fact_muestra, dia_argentina, leer_muestras
 from etl.staging import copiar_a_staging
 
@@ -46,7 +48,8 @@ def correr_etl(origen, destino) -> dict:
             muestras = leer_muestras(session)
             filas = {"fact_muestra": cargar_fact_muestra(session, muestras, centros),
                      **contar_dimensiones_clinicas(session),
-                     **cargar_estudios_y_pagos(session, contextos, centros)}
+                     **cargar_estudios_y_pagos(session, contextos, centros),
+                     **cargar_bioinformatica(session, centros)}
             corrida.status, corrida.detail = "ok", json.dumps(filas)
         except Exception as error:
             session.rollback()
@@ -74,6 +77,14 @@ def cargar_estudios_y_pagos(session, contextos, centros) -> dict[str, int]:
             "fact_pago": cargar_fact_pago(session, pagos, claves,
                                           {e: c.medico_id for e, c in contextos.items()}, medicos,
                                           obras_sociales, medios)}
+
+
+def cargar_bioinformatica(session, centros) -> dict[str, int]:
+    """Hechos de bioinformática (Camila). La provincia de cada estudio sale del centro de su último turno."""
+    estudios = leer_estudios_bio(session)
+    centros_por_estudio = {e.id: centros.get(e.centro_origen_id) for e in estudios}
+    return {"fact_resultado": cargar_fact_resultado(session, estudios, centros),
+            "fact_estado_bio": cargar_fact_estado_bio(session, centros_por_estudio)}
 
 
 if __name__ == "__main__":
