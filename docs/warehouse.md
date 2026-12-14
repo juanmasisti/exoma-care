@@ -33,6 +33,7 @@ exoma_care.db  ──(solo lectura)──►  ETL (python -m etl)  ──►  wa
 | GET | `/api/indicadores/resultados-por-patologia` | gerente, super admin | Por patología: `codigo`, `patologia`, `con_resultado`, `positivos`, `porcentaje` de positivos (pregunta 20) |
 | GET | `/api/indicadores/tiempos-bioinformaticos` | gerente, super admin | Por etapa bio: `estado`, `promedio_horas`, `horas_total`, `tramos` desde `fact_estado` (pregunta 5, parte bio) |
 | GET | `/api/indicadores/pompe-urgente` | gerente, super admin | `grupo` (Pompe urgente o Resto), `estudios`, `dias_promedio` de la solicitud al resultado (pregunta 7). Urgente: Pompe en menor de 4 meses, la misma regla que los lotes |
+| GET | `/api/indicadores/estudios-por-medico`, `/patologias-por-edad` | gerente, super admin | Ver [demanda clínica](warehouse-clinica.md#indicadores) |
 
 Los endpoints con datos aceptan `?desde=&hasta=&provincia=` (fechas `AAAA-MM-DD`); `desde` posterior a
 `hasta` da 422.
@@ -80,9 +81,9 @@ La carga incluye perfiles demográficos (`dim_paciente`), médicos solicitantes
 (`dim_medico`) y patologías observadas en solicitudes (`dim_patologia`). Se cargan en
 `etl/dimensions_clinica.py` y sus conteos aparecen en el resumen de cada corrida.
 
-Ver [contrato, diccionario y pruebas de las dimensiones clínicas](warehouse-clinica.md)
-antes de conectarlas a nuevas facts. El cargador devuelve las claves por estudio para
-la futura `fact_estudio`; esta etapa no agrega endpoints ni paneles de demanda.
+Ver [diccionario, indicadores y pruebas de demanda clínica](warehouse-clinica.md)
+antes de conectarlas a nuevas facts. El cargador devuelve las claves por estudio que usa
+`fact_estudio`; los indicadores de médicos y de patologías por edad leen esa fact.
 
 ## Estudios y pagos
 

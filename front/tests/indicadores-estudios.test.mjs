@@ -28,6 +28,9 @@ const RESPUESTAS = {
   'reanalisis-por-patologia': [],
   // Paneles de Camila: también están en la página.
   'resultados-por-patologia': [], 'tiempos-bioinformaticos': [], 'pompe-urgente': [],
+  // Demanda clínica (Juanma): sus paneles van al final de la grilla.
+  'estudios-por-medico': [],
+  'patologias-por-edad': [],
 }
 
 before(async () => {
@@ -70,7 +73,8 @@ test('muestra un panel por pregunta de estudios y pagos, entre el de remuestreo 
     'Embudo de estudios', 'Duración de punta a punta', 'Reanálisis por patología', 'Ingresos por mes (dólares)',
     'Cobrado en pesos por mes', 'Obras sociales más usadas', 'Cobertura promedio por obra social',
     'Coberturas autorizadas y rechazadas', 'Medios de pago', 'Pagos en cuotas', 'Descuentos con cupones por médico',
-    'Ingresos por patología', 'Resultados por patología', 'Tiempos en bioinformática', 'Pompe urgente contra el resto'])
+    'Ingresos por patología', 'Resultados por patología', 'Tiempos en bioinformática', 'Pompe urgente contra el resto',
+    'Médicos que más derivan', 'Patologías por rango de edad'])
 })
 
 test('las tarjetas suman estudios, ingresos en dólares y días de punta a punta', async () => {
