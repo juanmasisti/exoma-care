@@ -27,6 +27,7 @@ Para una carga parcial, agregar su nombre:
 | `catalog` | Cinco patologías con criterios SNOMED versionados. |
 | `logistics` | Centros, feriados, turnos, muestras y lotes; requiere cuentas y paciente. |
 | `studies` | Estudios del paciente en distintos estados. |
+| `indicadores` | Seis meses de estudios, presupuestos, coberturas y pagos DEMO para los indicadores (pacientes con DNI 46000001 en adelante y tres médicos DEMO sin acceso). Después correr `python -m etl`. |
 | `concepts` | Cuatro síntomas ficticios DEMO. Es opcional y **no se incluye en all**. |
 
 Estas opciones aplican migraciones primero. `catalog-upgrade` es una operación separada.

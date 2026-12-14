@@ -27,8 +27,9 @@ exoma_care.db  ──(solo lectura)──►  ETL (python -m etl)  ──►  wa
 |---|---|---|---|
 | GET | `/api/indicadores/estado` | gerente, super admin | Última corrida del ETL (`status`, `finished_at`, `detail`) o `null` |
 | GET | `/api/indicadores/provincias` | gerente, super admin | Provincias con centros, para el filtro |
-| GET | `/api/indicadores/resumen` | gerente, super admin | Números grandes: `muestras`, `tasa_remuestreo` |
+| GET | `/api/indicadores/resumen` | gerente, super admin | Números grandes: `muestras`, `tasa_remuestreo`, `estudios`, `dias_punta_a_punta`, `ingresos_usd_cents`, `ingresos_ars_cents` |
 | GET | `/api/indicadores/remuestreo-por-centro` | gerente, super admin | Por centro: `nombre`, `provincia`, `total`, `descartadas`, `porcentaje` (mayor primero) |
+| GET | `/api/indicadores/estudios-por-mes` y 12 más de estudios y pagos | gerente, super admin | Ver [estudios y pagos](warehouse-estudios-pagos.md#endpoints) |
 
 Los endpoints con datos aceptan `?desde=&hasta=&provincia=` (fechas `AAAA-MM-DD`); `desde` posterior a
 `hasta` da 422.
@@ -79,3 +80,10 @@ La carga incluye perfiles demográficos (`dim_paciente`), médicos solicitantes
 Ver [contrato, diccionario y pruebas de las dimensiones clínicas](warehouse-clinica.md)
 antes de conectarlas a nuevas facts. El cargador devuelve las claves por estudio para
 la futura `fact_estudio`; esta etapa no agrega endpoints ni paneles de demanda.
+
+## Estudios y pagos
+
+`fact_estudio`, `estudio_patologia`, `fact_pago`, `dim_obra_social`, `dim_medio_pago` y las filas de
+estudios de `fact_estado`. Ver [estudios y pagos](warehouse-estudios-pagos.md). Para tener datos de varios
+meses en la demo: `python -m seeders indicadores` (lo corre también `python -m seeders`) y después
+`python -m etl`.
