@@ -1,19 +1,27 @@
-# Dimensiones clínicas del warehouse
+# Demanda clínica en el warehouse
 
 ## Alcance
 
-Dimensiones compartidas para los indicadores de derivaciones por médico y demanda
-por patología y rango de edad. El ETL las carga desde la operativa sin consultar APIs
-externas. Su cargador está en `back/etl/dimensions_clinica.py` y se ejecuta desde
-`correr_etl`.
+Área de demanda clínica: dimensiones `dim_paciente`, `dim_medico` y `dim_patologia`, y
+las preguntas **2** (¿qué médicos derivan más estudios?) y **4** (¿qué patologías se
+piden más según el rango de edad del paciente?) del plan del data warehouse.
 
-Esta etapa no incorpora `fact_estudio`, endpoints ni paneles de demanda. La fact de
-estudios y su relación multivaluada con patologías deben integrarse antes de publicar
-esos indicadores. El molde y los filtros comunes ya están disponibles en
-`Indicadores.jsx`, `Panel.jsx`, `useIndicador.js` y `get_filtros`.
+El ETL carga las dimensiones desde la operativa sin consultar APIs externas
+(`back/etl/dimensions_clinica.py`, invocado desde `correr_etl`). Los indicadores leen
+`fact_estudio` y su puente `estudio_patologia`, del área de estudios y pagos
+([warehouse-estudios-pagos](warehouse-estudios-pagos.md)): no hay una fact propia.
 
-La base común incluye `fact_estado` para tiempos por etapa; esa tabla no reemplaza la
-fact de estudios utilizada para contar demanda.
+## Piezas
+
+| Pieza | Dónde |
+|---|---|
+| Rangos de edad y topes de los gráficos | `back/app/domain/entities/indicators_clinica.py` |
+| Carga de las dimensiones | `back/etl/dimensions_clinica.py` |
+| Consultas (mezcla de `SQLAlchemyIndicatorsRepository`) | `back/app/infrastructure/warehouse/repository_clinica.py` |
+| Servicio (mezcla de `IndicatorsService`) | `back/app/use_cases/indicators_clinica.py` |
+| Rutas | `back/app/api/routes/indicators_clinica.py` |
+| Paneles | `front/src/features/indicadores/paneles/` (`EstudiosPorMedico.jsx`, `PatologiasPorEdad.jsx`, `rangosEdad.js`, lista en `demandaClinica.js`) |
+| Pruebas | `back/tests/test_etl_clinica.py`, `back/tests/test_indicadores_demanda.py`, `front/tests/indicadores-demanda.test.mjs` |
 
 ## Fuentes y reglas
 
@@ -57,11 +65,10 @@ en estudios de diferentes años. Por eso `COUNT(dim_paciente)` **no cuenta pacie
 El diseño sirve para contar estudios por perfil, no pacientes únicos.
 
 La ficha operativa no registra provincia de residencia: por ahora es “Sin información”.
-El filtro común disponible usa la provincia del centro (`dim_centro`), una dimensión
-geográfica diferente que no puede presentarse como residencia. Al integrar la fact
-compartida debe definirse su relación con el centro, incluidos estudios sin turno o
-con varios turnos. No se debe ignorar el filtro de provincia ni unir centros sin esa
-relación, porque produciría conteos incorrectos.
+El filtro de provincia usa la provincia del centro (`dim_centro`), una dimensión
+geográfica diferente que no se presenta como residencia. `fact_estudio.centro_id` es el
+centro del último turno del estudio; un estudio sin turno no tiene provincia y queda
+fuera cuando se filtra por una.
 
 ### Médicos: solicitante, no creador del paciente
 
@@ -91,62 +98,57 @@ por genes o registros históricos incompletos: no se inventa una patología ni s
 clasifican automáticamente como “estudios sanos”. Un código vacío en una asociación
 existente provoca error del ETL en lugar de agruparlo silenciosamente.
 
-## Contrato para conectar las facts
+## Contrato con la fact de estudios
 
 `cargar_dimensiones_clinicas(session, estudios=None)` carga las dimensiones **una sola
-vez por recarga**, y devuelve:
+vez por recarga** y devuelve, por `studies.id` de la operativa, un `ContextoEstudio`
+con `fecha_id`, `paciente_id` (perfil de `dim_paciente`, no `patients.id`), `medico_id`
+(`dim_medico.id`, no `users.id`) y `patologia_ids`. `cargar_fact_estudio` usa ese
+retorno para escribir una fila por estudio y sus pares del puente `estudio_patologia`.
+Todas las facts usan las claves sustitutas de la misma recarga.
 
-```python
-dict[int, ContextoEstudio]  # clave: studies.id en la operativa
+## Indicadores
 
-@dataclass(frozen=True)
-class ContextoEstudio:
-    fecha_id: int
-    paciente_id: int         # perfil en dim_paciente, NO patients.id
-    medico_id: int           # dim_medico.id, NO users.id
-    patologia_ids: tuple[int, ...]  # IDs únicos de dim_patologia
-```
+Todos `GET`, para gerente médico y super admin, con `?desde=&hasta=&provincia=`. La fecha
+que filtra es el día argentino de la solicitud. Devuelven filas listas para el gráfico.
 
-Actualmente `correr_etl` invoca la carga y registra sus conteos. Cuando se incorpore el
-cargador de estudios, conservar su retorno en esa misma llamada y pasárselo:
+| Ruta | Pregunta | Devuelve |
+|---|---|---|
+| `/api/indicadores/estudios-por-medico` | 2 | Los 10 médicos con más estudios: `etiqueta`, `especialidad`, `estudios`, `reanalisis` |
+| `/api/indicadores/patologias-por-edad` | 4 | Las 8 patologías más pedidas: `codigo`, `nombre`, `total` y un campo por rango (`edad_0_5` … `edad_60_mas`, `edad_sin_informacion`) |
 
-```python
-# Esquema de integración futura; cargar_fact_estudio todavía no está implementado.
-contextos = cargar_dimensiones_clinicas(session, estudios)
-filas_estudios = cargar_fact_estudio(session, estudios, contextos)
-```
+### Cómo se cuenta
 
-No llamar al cargador de dimensiones otra vez por cada fact. Todas deben usar las
-claves de la misma recarga. No reutilizar IDs sustitutos guardados en corridas previas.
-`leer_estudios_clinicos(session)` permite reutilizar la lectura mínima del staging.
-La dimensión fecha incluye las fechas de estas solicitudes, incluso anteriores a 2025.
+- **Ranking de médicos:** `COUNT` de filas de `fact_estudio` agrupadas por médico, sin
+  unir el puente (unirlo contaría una vez por patología). Incluye reanálisis, que se
+  informan aparte. Los estudios sin médico informado no entran en el ranking. A igual
+  cantidad, ordena por número de médico.
+- **Patologías por edad:** `fact_estudio` × `estudio_patologia` × `dim_patologia` ×
+  `dim_paciente`, agrupado por código (sin distinguir mayúsculas, como el resto de los
+  indicadores) y rango. Se usa `COUNT(DISTINCT fact_estudio.id)`: un estudio cuenta una
+  vez por patología aunque el código figure escrito de dos formas.
+- Cada estudio tiene un solo rango de edad, así que `total` (suma de los rangos de una
+  patología) es la cantidad de estudios que pidieron esa patología. **Entre patologías
+  no se suma**: un estudio con Fabry y Pompe aparece en las dos.
+- Los estudios sin patologías (pedidos por genes) no aparecen en la pregunta 4 y sí en
+  el ranking.
 
-### Varios códigos en un estudio
+Ejemplo: un pedido con Fabry y Pompe y otro con Fabry son **dos estudios** en el
+ranking, y en patologías dan Fabry 2 y Pompe 1.
 
-La fact de estudios debe mantener **una fila por estudio**. Para asociar todas sus
-patologías se requiere una tabla puente con pares únicos `(estudio, patologia)`.
-`ContextoEstudio.patologia_ids` proporciona ese conjunto. Esa tabla puente se incorporará
-con `fact_estudio`, no está creada en esta etapa.
+### Gráficos
 
-- Ranking de médicos: contar estudios de la fact, sin unir patologías.
-- Demanda por patología/edad: unir la fact, perfil demográfico y puente; cada estudio
-  aporta una unidad a cada patología solicitada.
-- Total general tras unir el puente: `COUNT(DISTINCT estudio_id)`. No sumar las barras
-  por patología como si fueran categorías excluyentes.
-- Estudios sin patologías: siguen en el total y el ranking. El futuro panel debe
-  distinguirlos de los pedidos por una patología concreta.
-- Los reanálisis son solicitudes distintas cuando tienen otro `studies.id`. Un filtro
-  para excluirlos requerirá llevar `original_study_id` a la fact.
-
-Ejemplo: un pedido con Fabry y Pompe y otro con Fabry son **dos estudios**, aunque la
-distribución por patología sume tres asociaciones: Fabry 2, Pompe 1.
+- Pregunta 2: barras horizontales, «Médico #ID · especialidad», el que más deriva arriba.
+- Pregunta 4: barras agrupadas por patología, una barra por rango de edad con datos.
+  Los colores son fijos por rango (ámbar para 0 a 17 años, azul para adultos, gris sin
+  información), de modo que un filtro no los cambia.
 
 ## Verificación
 
 Desde `back/`, en Git Bash:
 
 ```bash
-./.venv/Scripts/python.exe -m pytest -q tests/test_etl_clinica.py tests/test_warehouse.py
+./.venv/Scripts/python.exe -m pytest -q tests/test_etl_clinica.py tests/test_indicadores_demanda.py tests/test_warehouse.py
 ./.venv/Scripts/python.exe -m etl
 ```
 
@@ -167,12 +169,14 @@ PRAGMA foreign_key_check;
 
 Las pruebas cubren límites de edad, cumpleaños, hora argentina, datos faltantes,
 varias patologías, proyección de staging, repetibilidad y conservación del archivo
-operativo. Los endpoints existentes de logística y sus permisos también se verifican.
+operativo. Las de indicadores verifican permisos, filtros por fecha y provincia, que
+no haya conteos duplicados, los topes y que los totales coincidan con la operativa.
 
-## Límites de esta etapa
+## Límites
 
-- Aún no hay gráficos ni endpoints para las preguntas de demanda: faltan la fact de
-  estudios y su puente. Los filtros y el molde comunes ya están incorporados.
+- La ficha del paciente no tiene provincia de residencia: los perfiles quedan como
+  «Sin información» y el filtro de provincia usa el centro del turno.
+- Los médicos se muestran seudonimizados («Médico #ID»): el warehouse no guarda nombres.
 - Como en la base del ETL, una recarga fallida puede dejar el warehouse incompleto.
   `etl_runs` registra el error; debe corregirse y repetirse antes de usar indicadores.
 - No existe historial demográfico inmutable: corregir la fecha de nacimiento en la

@@ -30,6 +30,7 @@ exoma_care.db  ──(solo lectura)──►  ETL (python -m etl)  ──►  wa
 | GET | `/api/indicadores/resumen` | gerente, super admin | Números grandes: `muestras`, `tasa_remuestreo`, `estudios`, `dias_punta_a_punta`, `ingresos_usd_cents`, `ingresos_ars_cents` |
 | GET | `/api/indicadores/remuestreo-por-centro` | gerente, super admin | Por centro: `nombre`, `provincia`, `total`, `descartadas`, `porcentaje` (mayor primero) |
 | GET | `/api/indicadores/estudios-por-mes` y 12 más de estudios y pagos | gerente, super admin | Ver [estudios y pagos](warehouse-estudios-pagos.md#endpoints) |
+| GET | `/api/indicadores/estudios-por-medico`, `/patologias-por-edad` | gerente, super admin | Ver [demanda clínica](warehouse-clinica.md#indicadores) |
 
 Los endpoints con datos aceptan `?desde=&hasta=&provincia=` (fechas `AAAA-MM-DD`); `desde` posterior a
 `hasta` da 422.
@@ -77,9 +78,9 @@ La carga incluye perfiles demográficos (`dim_paciente`), médicos solicitantes
 (`dim_medico`) y patologías observadas en solicitudes (`dim_patologia`). Se cargan en
 `etl/dimensions_clinica.py` y sus conteos aparecen en el resumen de cada corrida.
 
-Ver [contrato, diccionario y pruebas de las dimensiones clínicas](warehouse-clinica.md)
-antes de conectarlas a nuevas facts. El cargador devuelve las claves por estudio para
-la futura `fact_estudio`; esta etapa no agrega endpoints ni paneles de demanda.
+Ver [diccionario, indicadores y pruebas de demanda clínica](warehouse-clinica.md)
+antes de conectarlas a nuevas facts. El cargador devuelve las claves por estudio que usa
+`fact_estudio`; los indicadores de médicos y de patologías por edad leen esa fact.
 
 ## Estudios y pagos
 
