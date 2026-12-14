@@ -18,12 +18,12 @@ ESQUEMA = [
     "nombre TEXT, clinical_summary TEXT, created_by_physician_id INTEGER)",
     "CREATE TABLE users (id INTEGER PRIMARY KEY, specialty TEXT, first_name TEXT, email TEXT, password_hash TEXT)",
     "CREATE TABLE studies (id INTEGER PRIMARY KEY, patient_id INTEGER, physician_id INTEGER, "
-    "created_at DATETIME, codigo_patologia TEXT)",
+    "created_at DATETIME, codigo_patologia TEXT, status TEXT DEFAULT 'creado', original_study_id INTEGER)",
     "CREATE TABLE study_pathologies (study_id INTEGER, code TEXT, name TEXT)",
     "CREATE TABLE provinces (id INTEGER PRIMARY KEY, name TEXT)",
     "CREATE TABLE extraction_centers (id INTEGER PRIMARY KEY, name TEXT, city TEXT, province_id INTEGER)",
     "CREATE TABLE appointments (id INTEGER PRIMARY KEY, center_id INTEGER, starts_at DATETIME, status TEXT, "
-    "created_at DATETIME)",
+    "created_at DATETIME, study_id INTEGER)",
     "CREATE TABLE extraction_notices (id INTEGER PRIMARY KEY, received_at DATETIME)",
     "CREATE TABLE samples (id INTEGER PRIMARY KEY, study_id INTEGER, appointment_id INTEGER, "
     "extraction_notice_id INTEGER, volume_ml NUMERIC(5,2), status TEXT, is_current BOOLEAN)",
@@ -31,12 +31,28 @@ ESQUEMA = [
     "CREATE TABLE sample_sets (id INTEGER PRIMARY KEY, status TEXT, is_urgent BOOLEAN, created_at DATETIME, "
     "closed_at DATETIME)",
     "CREATE TABLE sample_set_items (id INTEGER PRIMARY KEY, sample_set_id INTEGER, sample_id INTEGER)",
+    # Estudios y pagos (Tomás). Con alguna columna que el ETL no debe copiar (URLs, links de pago, CAE).
+    "CREATE TABLE study_budgets (id INTEGER PRIMARY KEY, study_id INTEGER, total_cents INTEGER, issued_at DATETIME, "
+    "payment_mode TEXT, insurer_external_id TEXT, insurer_name TEXT, coverage_percent FLOAT, insurer_cents INTEGER, "
+    "patient_cents INTEGER, discount_cents INTEGER DEFAULT 0, issued_by_user_id INTEGER)",
+    "CREATE TABLE coverage_requests (id INTEGER PRIMARY KEY, study_id INTEGER, insurer_external_id TEXT, status TEXT, "
+    "created_at DATETIME, resolved_at DATETIME, authorize_url TEXT)",
+    "CREATE TABLE financial_operations (id INTEGER PRIMARY KEY, study_id INTEGER, type TEXT, status TEXT, "
+    "amount_cents INTEGER, discount_cents INTEGER DEFAULT 0, coupon_code TEXT, method TEXT, created_at DATETIME, "
+    "patient_id INTEGER)",
+    "CREATE TABLE coupons (id INTEGER PRIMARY KEY, code TEXT, medico_id INTEGER, patient_id INTEGER)",
+    "CREATE TABLE payment_quotes (id TEXT PRIMARY KEY, ars_cents INTEGER, patient_id INTEGER)",
+    "CREATE TABLE payment_attempts (id TEXT PRIMARY KEY, quote_id TEXT, operation_id INTEGER, checkout_url TEXT)",
+    "CREATE TABLE provider_payments (id TEXT PRIMARY KEY, attempt_id TEXT, status TEXT, installments INTEGER)",
+    "CREATE TABLE invoices (id INTEGER PRIMARY KEY, operation_id INTEGER, status TEXT, cae TEXT)",
+    "CREATE TABLE audit_log (id INTEGER PRIMARY KEY, at DATETIME, entity TEXT, entity_id INTEGER, changes JSON, "
+    "actor_name TEXT)",
 ]
 
 DATOS = [
     "INSERT INTO provinces VALUES (1, 'Buenos Aires'), (2, 'Córdoba')",
     "INSERT INTO extraction_centers VALUES (1, 'Centro Norte', 'La Plata', 1), (2, 'Centro Sur', 'Córdoba', 2)",
-    "INSERT INTO appointments VALUES "
+    "INSERT INTO appointments (id, center_id, starts_at, status, created_at) VALUES "
     "(1, 1, '2026-12-09 13:00:00', 'attended', '2026-12-01 12:00:00'), "
     "(2, 1, '2026-12-09 14:00:00', 'attended', '2026-12-01 12:00:00'), "
     "(3, 2, '2026-12-10 13:00:00', 'attended', '2026-12-01 12:00:00'), "

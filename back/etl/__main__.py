@@ -10,7 +10,12 @@ from etl.dimensions import cargar_dim_centro, cargar_dim_fecha
 from etl.dimensions_clinica import (
     cargar_dimensiones_clinicas, contar_dimensiones_clinicas, leer_estudios_clinicos,
 )
+from etl.dimensions_pagos import cargar_dim_medio_pago, cargar_dim_obra_social, claves_medicos
 from etl.extract import origen_solo_lectura
+from etl.facts_estudios import (
+    cargar_fact_estado_estudios, cargar_fact_estudio, eventos_de_estado, leer_estudios, pagos_por_estudio,
+)
+from etl.facts_pagos import cargar_fact_pago, medicos_de_cupones
 from etl.facts_logistica import cargar_fact_muestra, dia_argentina, leer_muestras
 from etl.staging import copiar_a_staging
 
@@ -36,12 +41,12 @@ def correr_etl(origen, destino) -> dict:
             cargar_dim_fecha(session, min([PRIMER_DIA, *dias]),
                              max([date.today() + timedelta(days=365), *dias]))
             centros = cargar_dim_centro(session)
-            # Este contexto se pasará a fact_estudio al integrar su cargador.
-            cargar_dimensiones_clinicas(session, estudios)
+            contextos = cargar_dimensiones_clinicas(session, estudios)
             session.flush()
             muestras = leer_muestras(session)
             filas = {"fact_muestra": cargar_fact_muestra(session, muestras, centros),
-                     **contar_dimensiones_clinicas(session)}
+                     **contar_dimensiones_clinicas(session),
+                     **cargar_estudios_y_pagos(session, contextos, centros)}
             corrida.status, corrida.detail = "ok", json.dumps(filas)
         except Exception as error:
             session.rollback()
@@ -52,6 +57,23 @@ def correr_etl(origen, destino) -> dict:
             session.merge(corrida)
             session.commit()
     return filas
+
+
+def cargar_estudios_y_pagos(session, contextos, centros) -> dict[str, int]:
+    """Hechos de estudios y pagos (Tomás), sobre las dimensiones clínicas de Juanma."""
+    obras_sociales = cargar_dim_obra_social(session)
+    medios = cargar_dim_medio_pago(session)
+    medicos = claves_medicos(session, medicos_de_cupones(session).values())
+    estudios = leer_estudios(session)
+    eventos = eventos_de_estado(session)
+    pagos = pagos_por_estudio(session)
+    claves = cargar_fact_estudio(session, estudios, contextos, centros, obras_sociales, pagos, eventos)
+    centros_por_estudio = {e.id: centros.get(e.centro_origen_id) for e in estudios}
+    return {"fact_estudio": len(claves),
+            "fact_estado_estudios": cargar_fact_estado_estudios(session, eventos, centros_por_estudio),
+            "fact_pago": cargar_fact_pago(session, pagos, claves,
+                                          {e: c.medico_id for e, c in contextos.items()}, medicos,
+                                          obras_sociales, medios)}
 
 
 if __name__ == "__main__":

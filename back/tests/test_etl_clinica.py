@@ -24,7 +24,7 @@ def clinico(tmp_path):
                        "(1, '2008-12-09', 'DNI privado', 'Nombre privado', 'Historia privada', 99), "
                        "(2, NULL, 'Otro DNI', 'Otro nombre', 'Otra historia', 99), "
                        "(3, '2000-01-01', 'DNI3', 'Nombre3', 'Historia3', 99)"))
-        c.execute(text("INSERT INTO studies VALUES "
+        c.execute(text("INSERT INTO studies (id, patient_id, physician_id, created_at, codigo_patologia) VALUES "
                        "(1, 1, 10, '2026-12-09 02:00:00', 'DIAGNOSTICO_NO_ES_DEMANDA'), "
                        "(2, 1, 10, '2026-12-09 03:00:00', NULL), "
                        "(3, 2, NULL, '2026-12-10 15:00:00', 'DIAGNOSTICO_SIN_PEDIDO'), "
@@ -94,7 +94,7 @@ def test_solo_columnas_necesarias_y_sin_identidad_del_paciente(clinico, destino)
     inspector = inspect(destino)
     assert {c['name'] for c in inspector.get_columns('stg_patients')} == {'id', 'fecha_nacimiento'}
     assert {c['name'] for c in inspector.get_columns('stg_users')} == {'id', 'specialty'}
-    assert {c['name'] for c in inspector.get_columns('stg_studies')} == {'id', 'patient_id', 'physician_id', 'created_at'}
+    assert {c['name'] for c in inspector.get_columns('stg_studies')} == {'id', 'patient_id', 'physician_id', 'created_at', 'status', 'original_study_id'}
     assert {c['name'] for c in inspector.get_columns('dim_paciente')} == {'id', 'rango_edad', 'orden_edad', 'provincia'}
     with destino.connect() as c:
         assert c.execute(text('SELECT DISTINCT provincia FROM dim_paciente')).scalars().all() == ['Sin información']
@@ -105,7 +105,9 @@ def test_solo_columnas_necesarias_y_sin_identidad_del_paciente(clinico, destino)
 def test_recarga_repetible_sin_duplicados(clinico, destino):
     primero = correr_etl(clinico[0], destino)
     segundo = correr_etl(clinico[0], destino)
-    assert primero == segundo == {'fact_muestra': 3, 'dim_paciente': 7, 'dim_medico': 3, 'dim_patologia': 3}
+    assert primero == segundo
+    assert {k: primero[k] for k in ('fact_muestra', 'dim_paciente', 'dim_medico', 'dim_patologia')} == {
+        'fact_muestra': 3, 'dim_paciente': 7, 'dim_medico': 3, 'dim_patologia': 3}
     with destino.connect() as c:
         assert c.execute(text('SELECT status FROM etl_runs ORDER BY id')).scalars().all() == ['ok', 'ok']
 
