@@ -9,7 +9,9 @@ from app.infrastructure.warehouse.models import FactMuestraModel
 
 def dia_argentina(valor) -> date:
     # En la operativa se guarda en UTC; los reportes se leen en hora argentina.
-    momento = datetime.fromisoformat(str(valor)).replace(tzinfo=UTC)
+    momento = datetime.fromisoformat(str(valor))
+    if momento.tzinfo is None:
+        momento = momento.replace(tzinfo=UTC)
     return momento.astimezone(TIMEZONE).date()
 
 

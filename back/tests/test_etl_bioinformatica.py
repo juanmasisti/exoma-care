@@ -1,8 +1,15 @@
+import pytest
 from sqlalchemy import text
 
 from etl.__main__ import correr_etl
-from warehouse_setup import destino, http, login, origen  # noqa: F401  (fixtures)
+from warehouse_setup import DATOS_BIOINFORMATICA, crear_origen, destino, http, login  # noqa: F401  (fixtures)
 from test_warehouse import contar
+
+
+@pytest.fixture
+def origen(tmp_path):
+    """La base común más los estudios de bioinformática (fuera de la común para no chocar ids con otras áreas)."""
+    return crear_origen(tmp_path / "operativa.db", DATOS_BIOINFORMATICA)
 
 
 def test_resultados_por_patologia(origen, destino):

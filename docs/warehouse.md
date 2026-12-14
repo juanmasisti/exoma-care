@@ -15,7 +15,7 @@ exoma_care.db  ──(solo lectura)──►  ETL (python -m etl)  ──►  wa
 |---|---|
 | Configuración (`WAREHOUSE_DATABASE_URL`, por defecto `sqlite:///./warehouse.db`) | `back/app/config.py` |
 | Conexión y `WarehouseBase` (Base propia, Alembic no la ve) | `back/app/infrastructure/warehouse/session.py` |
-| Tablas: `etl_runs`, `dim_fecha`, `dim_centro`, `fact_muestra`, `fact_estado`, `fact_resultado` | `back/app/infrastructure/warehouse/models.py` |
+| Tablas: `etl_runs`, `dim_fecha`, `dim_centro`, `dim_paciente`, `dim_medico`, `dim_patologia`, `fact_muestra`, `fact_estado`, `fact_resultado` y las de [estudios y pagos](warehouse-estudios-pagos.md) | `back/app/infrastructure/warehouse/models.py` |
 | ETL: extract, staging, dimensiones y hechos de logística | `back/etl/` |
 | Clave de fecha (`fecha_id`, AAAAMMDD) | `back/app/domain/entities/indicators.py` |
 | Contrato, repositorio, servicio y rutas | `domain/interfaces/indicators_repository.py`, `infrastructure/warehouse/repository.py`, `use_cases/indicators.py`, `api/routes/indicators.py` |
@@ -27,8 +27,9 @@ exoma_care.db  ──(solo lectura)──►  ETL (python -m etl)  ──►  wa
 |---|---|---|---|
 | GET | `/api/indicadores/estado` | gerente, super admin | Última corrida del ETL (`status`, `finished_at`, `detail`) o `null` |
 | GET | `/api/indicadores/provincias` | gerente, super admin | Provincias con centros, para el filtro |
-| GET | `/api/indicadores/resumen` | gerente, super admin | Números grandes: `muestras`, `tasa_remuestreo` |
+| GET | `/api/indicadores/resumen` | gerente, super admin | Números grandes: `muestras`, `tasa_remuestreo`, `estudios`, `dias_punta_a_punta`, `ingresos_usd_cents`, `ingresos_ars_cents` |
 | GET | `/api/indicadores/remuestreo-por-centro` | gerente, super admin | Por centro: `nombre`, `provincia`, `total`, `descartadas`, `porcentaje` (mayor primero) |
+| GET | `/api/indicadores/estudios-por-mes` y 12 más de estudios y pagos | gerente, super admin | Ver [estudios y pagos](warehouse-estudios-pagos.md#endpoints) |
 | GET | `/api/indicadores/resultados-por-patologia` | gerente, super admin | Por patología: `codigo`, `patologia`, `con_resultado`, `positivos`, `porcentaje` de positivos (pregunta 20) |
 | GET | `/api/indicadores/tiempos-bioinformaticos` | gerente, super admin | Por etapa bio: `estado`, `promedio_horas`, `horas_total`, `tramos` desde `fact_estado` (pregunta 5, parte bio) |
 | GET | `/api/indicadores/pompe-urgente` | gerente, super admin | `grupo` (Pompe urgente o Resto), `estudios`, `dias_promedio` de la solicitud al resultado (pregunta 7). Urgente: Pompe en menor de 4 meses, la misma regla que los lotes |
@@ -51,6 +52,7 @@ puede borrar: la próxima corrida la rearma.
 ## Cómo sumar una fact nueva
 
 1. Si necesita tablas de la operativa, agregarlas a `TABLAS` en `etl/staging.py`.
+   Para tablas con proyección en `COLUMNAS`, agregar allí solo los campos necesarios.
 2. Si necesita una dimensión nueva, agregarla en `models.py` y cargarla en `etl/dimensions.py`.
 3. Agregar la fact en `models.py` y cargarla en `etl/facts_<area>.py`.
 4. Llamar a esa carga en `correr_etl` (`etl/__main__.py`).
@@ -71,3 +73,20 @@ puede borrar: la próxima corrida la rearma.
 
 Reglas: sin datos personales en dims ni facts (lo chequea un test), fechas pasadas de UTC a hora argentina
 con `TIMEZONE`, y estados comparados con los enums del dominio.
+
+## Dimensiones clínicas compartidas
+
+La carga incluye perfiles demográficos (`dim_paciente`), médicos solicitantes
+(`dim_medico`) y patologías observadas en solicitudes (`dim_patologia`). Se cargan en
+`etl/dimensions_clinica.py` y sus conteos aparecen en el resumen de cada corrida.
+
+Ver [contrato, diccionario y pruebas de las dimensiones clínicas](warehouse-clinica.md)
+antes de conectarlas a nuevas facts. El cargador devuelve las claves por estudio para
+la futura `fact_estudio`; esta etapa no agrega endpoints ni paneles de demanda.
+
+## Estudios y pagos
+
+`fact_estudio`, `estudio_patologia`, `fact_pago`, `dim_obra_social`, `dim_medio_pago` y las filas de
+estudios de `fact_estado`. Ver [estudios y pagos](warehouse-estudios-pagos.md). Para tener datos de varios
+meses en la demo: `python -m seeders indicadores` (lo corre también `python -m seeders`) y después
+`python -m etl`.

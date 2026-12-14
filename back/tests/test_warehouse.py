@@ -78,4 +78,6 @@ def test_desde_posterior_a_hasta_da_422(http):
 
 def test_resumen(http):
     respuesta = http.get("/api/indicadores/resumen", headers=login(http, 1))
-    assert respuesta.json() == {"muestras": 3, "tasa_remuestreo": 33.3}
+    # Cada área suma sus números al resumen: acá se miran los de logística.
+    datos = respuesta.json()
+    assert (datos["muestras"], datos["tasa_remuestreo"]) == (3, 33.3)
