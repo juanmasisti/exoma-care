@@ -1,20 +1,21 @@
-"""Dimensiones compartidas para demanda clínica; no crea fact_estudio."""
+"""Dimensiones compartidas para demanda clínica; fact_estudio las usa con ContextoEstudio."""
 from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import func, select, text
 
 from app.domain.entities.indicators import fecha_id
+from app.domain.entities.indicators_clinica import RANGOS_EDAD as CAMPOS_POR_RANGO, SIN_INFORMACION
 from app.infrastructure.warehouse.models import DimMedicoModel, DimPacienteModel, DimPatologiaModel
 from etl.facts_logistica import dia_argentina
 
-SIN_INFORMACION = "Sin información"
-RANGOS_EDAD = ("0-5", "6-11", "12-17", "18-39", "40-59", "60+", SIN_INFORMACION)
+# Los rangos viven en el dominio para que el ETL y los indicadores usen las mismas etiquetas.
+RANGOS_EDAD = tuple(CAMPOS_POR_RANGO)
 
 
 @dataclass(frozen=True)
 class ContextoEstudio:
-    """Claves del warehouse para una fila de la futura fact_estudio."""
+    """Claves del warehouse para una fila de fact_estudio."""
 
     fecha_id: int
     paciente_id: int

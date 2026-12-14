@@ -26,6 +26,9 @@ const RESPUESTAS = {
   'cupones-por-medico': [{ etiqueta: 'Médico #11', especialidad: 'Pediatría', cupones: 1, descuento_usd_cents: 1120 }],
   'ingresos-por-patologia': [{ codigo: 'POMPE', nombre: 'Enfermedad de Pompe', pagos: 1, usd_cents: 54880, ticket_promedio_usd_cents: 54880 }],
   'reanalisis-por-patologia': [],
+  // Demanda clínica (Juanma): sus paneles van al final de la grilla.
+  'estudios-por-medico': [],
+  'patologias-por-edad': [],
 }
 
 before(async () => {
@@ -68,7 +71,7 @@ test('muestra un panel por pregunta de estudios y pagos, después del de remuest
     'Embudo de estudios', 'Duración de punta a punta', 'Reanálisis por patología', 'Ingresos por mes (dólares)',
     'Cobrado en pesos por mes', 'Obras sociales más usadas', 'Cobertura promedio por obra social',
     'Coberturas autorizadas y rechazadas', 'Medios de pago', 'Pagos en cuotas', 'Descuentos con cupones por médico',
-    'Ingresos por patología'])
+    'Ingresos por patología', 'Médicos que más derivan', 'Patologías por rango de edad'])
 })
 
 test('las tarjetas suman estudios, ingresos en dólares y días de punta a punta', async () => {

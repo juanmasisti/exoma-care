@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.entities.indicators import Filtros, fecha_id
 from app.infrastructure.warehouse.models import DimCentroModel, EtlRunModel, FactMuestraModel
+from app.infrastructure.warehouse.repository_clinica import DemandaClinicaQueries
 from app.infrastructure.warehouse.repository_estudios import EstudiosPagosQueries
 
 
@@ -22,7 +23,7 @@ def filtrar(consulta, columna_fecha, filtros: Filtros, con_provincia=True):
     return consulta
 
 
-class SQLAlchemyIndicatorsRepository(EstudiosPagosQueries):  # cada área suma su mezcla
+class SQLAlchemyIndicatorsRepository(EstudiosPagosQueries, DemandaClinicaQueries):  # cada área suma su mezcla
     def __init__(self, session: Session):
         self.session = session
 
