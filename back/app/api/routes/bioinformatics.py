@@ -75,6 +75,7 @@ class BioinformaticsStudyResponse(BaseModel):
     genes: list[str] = Field(default_factory=list)
     pathologies: list[dict[str, Any]] = Field(default_factory=list)
     include_secondary_findings: bool = False
+    pompe_urgent: bool = False
     patient: dict[str, Any] | None = None
     variantes_detectadas: list[dict[str, Any]] | None
     resultado_diagnostico: str | None
@@ -102,7 +103,7 @@ class VariantSearchResponse(BaseModel):
 class VariantSelection(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     id: int | str | None = None
-    gen: str = Field(min_length=1, max_length=50)
+    gen: str | None = Field(default=None, min_length=1, max_length=50)
     hgvs_c: str = Field(min_length=1, max_length=200)
     proteina: str | None = Field(default=None, max_length=200)
     clasificacion: Literal[
@@ -238,7 +239,10 @@ async def finalize_bioinformatics_analysis(
             analyst_id=actor.id,
             codigo_patologia=body.codigo_patologia,
             gen=body.gen,
-            variantes=[variant.model_dump() for variant in body.variantes],
+            variantes=[
+                variant.model_dump() | {"gen": variant.gen or body.gen}
+                for variant in body.variantes
+            ],
             observaciones=body.observaciones,
         )
     except BioinformaticsStudyNotFoundError as exc:

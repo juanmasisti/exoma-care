@@ -32,6 +32,9 @@ beforeEach(() => {
   globalThis.window = dom
   globalThis.document = dom.document
   globalThis.HTMLElement = dom.HTMLElement
+  dom.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {
+    this.dataset.scrolledIntoView = 'true'
+  }
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   container = document.createElement('div')
   document.body.append(container)
@@ -156,6 +159,103 @@ test('el bioinformático llega a su bandeja al iniciar sesión y carga estudios'
   }
 })
 
+test('marca con tooltip Pompe urgente en los estudios de bioinformática', async () => {
+  studyPayload = [{
+    id: 27,
+    patient_id: 18,
+    patient_name: 'Paciente Pompe',
+    patient_dni: 'DOC-URGENTE',
+    status: 'en_area_bioinformatica',
+    analyst_id: null,
+    created_at: '2026-03-01T12:00:00Z',
+    genes: ['GAA'],
+    pathologies: [{ code: 'POMPE', name: 'Enfermedad de Pompe', genes: ['GAA'] }],
+    pompe_urgent: true,
+    patient: { id: 18, clinical_revision: {}, physician: null },
+    include_secondary_findings: false,
+  }]
+  await act(async () => {
+    setSession({ access_token: 'test-token', role: 'bioinformatician', user_id: 7 })
+    root.render(React.createElement(Harness, {
+      initialEntries: ['/bioinformatica/dashboard?section=disponibles'],
+    }))
+  })
+  await settle()
+
+  const urgent = container.querySelector('.bioinformatics-urgent')
+  assert.ok(urgent)
+  assert.match(urgent.textContent, /Pompe urgente.*Priorizar análisis/)
+  assert.match(urgent.getAttribute('title'), /menor de 4 meses/)
+})
+
+test('abrir estudio muestra el análisis cuando el ID de sesión y analista difieren solo en tipo', async () => {
+  studyPayload = [{
+    id: 32,
+    patient_id: 18,
+    patient_name: 'Paciente asignado',
+    patient_dni: 'DOC-32',
+    status: 'en_analisis',
+    analyst_id: 7,
+    created_at: '2026-03-01T12:00:00Z',
+    genes: ['GAA'],
+    pathologies: [{ code: 'POMPE', name: 'Enfermedad de Pompe', genes: ['GAA'] }],
+    patient: { id: 18, clinical_revision: {}, physician: null },
+    include_secondary_findings: false,
+  }]
+  await act(async () => {
+    setSession({ access_token: 'test-token', role: 'bioinformatician', user_id: '7' })
+    root.render(React.createElement(Harness, {
+      initialEntries: ['/bioinformatica/dashboard?section=analisis'],
+    }))
+  })
+  await settle()
+
+  const openStudy = [...container.querySelectorAll('button')]
+    .find((button) => button.textContent.includes('Abrir estudio'))
+  assert.ok(openStudy)
+  assert.equal(openStudy.disabled, false)
+  await act(async () => openStudy.click())
+
+  assert.match(container.textContent, /Completar estudio #32/)
+  assert.match(container.textContent, /Genes incluidos en esta patología/)
+  assert.match(container.textContent, /GAA/)
+  assert.equal(container.querySelector('.bioinformatics-analysis-panel').dataset.scrolledIntoView, 'true')
+})
+
+test('abrir estudio desde el dashboard expande el análisis dentro de su tarjeta', async () => {
+  studyPayload = [{
+    id: 33,
+    patient_id: 18,
+    patient_name: 'Paciente desde dashboard',
+    patient_dni: 'DOC-33',
+    status: 'en_analisis',
+    analyst_id: 7,
+    created_at: '2026-03-01T12:00:00Z',
+    genes: ['GAA'],
+    pathologies: [{ code: 'POMPE', name: 'Enfermedad de Pompe', genes: ['GAA'] }],
+    patient: { id: 18, clinical_revision: {}, physician: null },
+    include_secondary_findings: false,
+  }]
+  await act(async () => {
+    setSession({ access_token: 'test-token', role: 'bioinformatician', user_id: 7 })
+    root.render(React.createElement(Harness, {
+      initialEntries: ['/bioinformatica/dashboard?section=inicio'],
+    }))
+  })
+  await settle()
+
+  const openStudy = [...container.querySelectorAll('button')]
+    .find((button) => button.textContent.includes('Abrir estudio'))
+  assert.ok(openStudy)
+  await act(async () => openStudy.click())
+
+  assert.match(container.textContent, /Inicio \/ Dashboard/)
+  assert.match(container.textContent, /Completar estudio #33/)
+  const analysisPanel = container.querySelector('.bioinformatics-analysis-panel')
+  assert.equal(analysisPanel.dataset.scrolledIntoView, 'true')
+  assert.equal(analysisPanel.closest('.bioinformatics-study-card')?.querySelector('h3')?.textContent, 'Estudio #33')
+})
+
 test('la sesión guardada se restaura al recargar la aplicación', async () => {
   const savedSession = {
     access_token: 'restored-token',
@@ -263,7 +363,7 @@ test('las tarjetas muestran exclusivamente datos recibidos del estudio y del pac
 
   assert.match(container.textContent, /Paciente almacenado/)
   assert.match(container.textContent, /DOC-ALMACENADO/)
-  assert.match(container.textContent, /Resumen recuperado de la ficha/)
+  assert.doesNotMatch(container.textContent, /Resumen clínico|Resumen recuperado de la ficha/)
   assert.match(container.textContent, /Médica Solicitante/)
   assert.match(container.textContent, /MN-REAL-123/)
   assert.doesNotMatch(container.querySelector('.bioinformatics-data-grid').textContent, /12:00/)

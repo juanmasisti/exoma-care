@@ -110,6 +110,88 @@ def test_repository_lists_studies_and_persists_bioinformatics_result(factory):
         assert repository.bioinformatics_study(study_id)["results"][0]["observaciones"] == "Observación de prueba."
 
 
+def test_repository_marks_urgent_pompe_using_patient_snapshot_and_study_date(factory):
+    from datetime import date
+
+    study_id, _ = create_study(factory)
+    with factory.begin() as session:
+        study = session.get(StudyModel, study_id)
+        study.created_at = datetime(2026, 3, 1, 12, tzinfo=timezone.utc)
+        study.patient_snapshot = {"fecha_nacimiento": "2026-01-01"}
+        session.add(StudyPathologyModel(
+            study_id=study_id,
+            code="POMPE",
+            name="Enfermedad de Pompe",
+            genes=["GAA"],
+        ))
+
+    with factory() as session:
+        repository = SQLAlchemyStudyRepository(session)
+        assert repository.bioinformatics_study(study_id)["pompe_urgent"] is True
+
+
+def test_repository_lists_urgent_pompe_before_older_regular_studies(factory):
+    regular_id, _ = create_study(factory)
+    with factory.begin() as session:
+        regular = session.get(StudyModel, regular_id)
+        regular.created_at = datetime(2026, 2, 1, 12, tzinfo=timezone.utc)
+        regular.patient_snapshot = {"fecha_nacimiento": "2025-01-01"}
+        session.add(StudyPathologyModel(
+            study_id=regular_id,
+            code="FABRY",
+            name="Enfermedad de Fabry",
+            genes=["GLA"],
+        ))
+        urgent_patient = Paciente(
+            dni="DEMO-URGENT",
+            nombre="Paciente",
+            apellido="Pompe",
+            email="urgent@example.test",
+        )
+        session.add(urgent_patient)
+        session.flush()
+        urgent = StudyModel(
+            patient_id=urgent_patient.id,
+            status="en_area_bioinformatica",
+            created_at=datetime(2026, 3, 1, 12, tzinfo=timezone.utc),
+            patient_snapshot={"fecha_nacimiento": "2026-01-01"},
+        )
+        session.add(urgent)
+        session.flush()
+        urgent_id = urgent.id
+        session.add(StudyPathologyModel(
+            study_id=urgent_id,
+            code="POMPE",
+            name="Enfermedad de Pompe",
+            genes=["GAA"],
+        ))
+
+    with factory() as session:
+        studies = SQLAlchemyStudyRepository(session).list_bioinformatics_studies()
+        assert [study["id"] for study in studies] == [urgent_id, regular_id]
+        assert studies[0]["pompe_urgent"] is True
+
+
+def test_repository_does_not_mark_nonurgent_or_nonpompe_studies(factory):
+    from datetime import date
+
+    study_id, _ = create_study(factory)
+    with factory.begin() as session:
+        study = session.get(StudyModel, study_id)
+        study.created_at = datetime(2026, 6, 1, 12, tzinfo=timezone.utc)
+        study.patient_snapshot = {"fecha_nacimiento": "2026-01-01"}
+        session.add(StudyPathologyModel(
+            study_id=study_id,
+            code="FABRY",
+            name="Enfermedad de Fabry",
+            genes=["GLA"],
+        ))
+
+    with factory() as session:
+        repository = SQLAlchemyStudyRepository(session)
+        assert repository.bioinformatics_study(study_id)["pompe_urgent"] is False
+
+
 def test_repository_saves_observations_per_pathology(factory):
     study_id, analyst_id = create_study(factory, status="en_analisis")
     with factory.begin() as session:

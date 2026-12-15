@@ -82,8 +82,12 @@ class FakeSearchVariants:
 
 
 class FakeFinalizeStudy:
-    async def execute(self, **_kwargs):
-        return {**STUDY, "status": "resultado_disponible"}
+    async def execute(self, **kwargs):
+        return {
+            **STUDY,
+            "status": "resultado_disponible",
+            "variantes_detectadas": kwargs["variantes"],
+        }
 
 
 class FakePathologyCatalog:
@@ -246,21 +250,30 @@ def test_bioinformatics_routes_list_start_search_and_finalize(api_client):
         "/api/bioinformatica/estudios/8/resultados",
         headers=headers,
         json={
-            "codigo_patologia": "BRCA1",
-            "gen": "BRCA1",
+            "codigo_patologia": "GLARL90",
+            "gen": "IDUA",
             "variantes": [
                 {
-                    "id": 9,
-                    "gen": "BRCA1",
-                    "hgvs_c": "c.1A>G",
-                    "proteina": "p.1",
+                    "id": "IDUA:c.-23_18del",
+                    "hgvs_c": "c.-23_18del",
+                    "proteina": "p.Met1fs",
                     "clasificacion": "patogenica",
-                }
+                },
+                {
+                    "id": "IDUA:c.-14_10del",
+                    "hgvs_c": "c.-14_10del",
+                    "proteina": "p.Met1_Leu4del",
+                    "clasificacion": "vus",
+                },
             ],
         },
     )
     assert result.status_code == 200
     assert result.json()["status"] == "resultado_disponible"
+    assert [variant["gen"] for variant in result.json()["variantes_detectadas"]] == [
+        "IDUA",
+        "IDUA",
+    ]
 
     missing_gene = api_client.post(
         "/api/bioinformatica/estudios/8/resultados",

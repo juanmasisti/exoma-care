@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, AlertCircle, CalendarDays, CheckCircle2, ClipboardList, Dna, History, Mail, RefreshCw, Search, UserRound } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import ClinicalLayout from '../../components/layout/ClinicalLayout.jsx'
@@ -59,6 +59,12 @@ function completedCodes(study) {
   return new Set((study?.results || []).map((item) => String(item.codigo_patologia || '').trim().toUpperCase()))
 }
 
+function sameUserId(left, right) {
+  return left !== null && left !== undefined
+    && right !== null && right !== undefined
+    && String(left) === String(right)
+}
+
 function pendingPathologies(study) {
   const done = completedCodes(study)
   return studyPathologies(study).filter((item) => !done.has(item.code.trim().toUpperCase()))
@@ -78,7 +84,6 @@ function PatientDetails({ patient }) {
     ['Correo', patient.email],
     ['Teléfono', patient.telefono],
     ['Tipo de sospecha', patient.suspicion_type],
-    ['Resumen clínico', patient.clinical_summary],
     ['Antecedentes familiares', patient.family_history],
     ['Alta de ficha', displayDate(patient.created_at)],
     ['Última actualización', displayDate(patient.updated_at)],
@@ -341,7 +346,35 @@ function ReanalysisOrigin({ studyId }) {
   return <span>Reanálisis del exoma del estudio <Link to={`/estudios/${studyId}`}>#{studyId}</Link> (sin muestra nueva)</span>
 }
 
-function StudyCard({ study, onSelect, actionLabel, disabled, statusLabel, onResendNotification, resending }) {
+function StudyAnalysisPanel({ study, panelRef, busy, onSave, onError }) {
+  return <section ref={panelRef} className="bioinformatics-analysis-panel">
+    <div className="bioinformatics-section-heading">
+      <div><h2>Completar estudio #{study.id}</h2><p>{study.patient_name} · DNI {study.patient_dni}</p>
+        {study.original_study_id && <p><ReanalysisOrigin studyId={study.original_study_id} /></p>}</div>
+    </div>
+    <PatientDetails patient={study.patient} />
+    <div className="bioinformatics-pathology-cards">
+      {(studyPathologies(study).length ? studyPathologies(study) : [null]).map((pathology) => {
+        const results = study.results || []
+        const result = pathology
+          ? results.find((item) => String(item.codigo_patologia || '').toUpperCase() === pathology.code.toUpperCase())
+          : null
+        return <PathologyAnalysisCard
+          key={`${study.id}-${pathology?.code || 'unassigned'}`}
+          study={study}
+          pathology={pathology}
+          result={result}
+          includeSecondaryFindings={Boolean(study.include_secondary_findings)}
+          busy={busy}
+          onSave={onSave}
+          onError={onError}
+        />
+      })}
+    </div>
+  </section>
+}
+
+function StudyCard({ study, onSelect, actionLabel, disabled, statusLabel, onResendNotification, resending, children }) {
   return <article className="bioinformatics-study-card">
     <div className="bioinformatics-study-card-main">
       <div className="bioinformatics-study-title">
@@ -350,6 +383,9 @@ function StudyCard({ study, onSelect, actionLabel, disabled, statusLabel, onRese
       </div>
       <span className={`bioinformatics-status ${study.status === BIOINFORMATICS_COMPLETE ? 'is-complete' : ''}`}>{statusLabel}</span>
     </div>
+    {study.pompe_urgent && <p className="bioinformatics-urgent" title="Pompe en paciente menor de 4 meses a la fecha de creación del estudio. Priorizar su análisis.">
+      <AlertCircle size={15} aria-hidden="true" /><strong>Pompe urgente</strong><span>Priorizar análisis</span>
+    </p>}
     <div className="bioinformatics-study-meta">
       {study.patient_dni && <span>Documento: {study.patient_dni}</span>}
       {study.created_at && <span><CalendarDays size={14} aria-hidden="true" />{displayDate(study.created_at)}</span>}
@@ -363,6 +399,7 @@ function StudyCard({ study, onSelect, actionLabel, disabled, statusLabel, onRese
       <PatientDetails patient={study.patient} />
     </details>}
     {study.status === BIOINFORMATICS_COMPLETE && <StudyResult study={study} />}
+    {children}
     {(onSelect || onResendNotification) && <div className="bioinformatics-study-actions">
       {onResendNotification && <button type="button" disabled={resending} onClick={() => onResendNotification(study)}>
         <Mail size={15} aria-hidden="true" />{resending ? 'Reenviando...' : 'Reenviar aviso'}
@@ -378,6 +415,7 @@ function EmptyState({ children }) {
 
 export default function BioinformaticsDashboard({ session }) {
   const [searchParams, setSearchParams] = useSearchParams()
+  const analysisPanelRef = useRef(null)
   const requestedSection = searchParams.get('section') || 'inicio'
   const section = SECTIONS.has(requestedSection) ? requestedSection : 'inicio'
   const [studies, setStudies] = useState([])
@@ -400,6 +438,12 @@ export default function BioinformaticsDashboard({ session }) {
     () => studies.filter((study) => study.status === BIOINFORMATICS_ACTIVE),
     [studies],
   )
+  useEffect(() => {
+    if (selectedStudy) {
+      analysisPanelRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+    }
+  }, [selectedStudy])
+
   const visibleStudies = useMemo(() => {
     const list = section === 'disponibles' ? availableStudies : analyzingStudies
     const query = historyQuery.trim().toLocaleLowerCase()
@@ -620,10 +664,16 @@ export default function BioinformaticsDashboard({ session }) {
                 statusLabel={study.status === BIOINFORMATICS_AVAILABLE ? 'Disponible' : 'En análisis'}
                 onSelect={study.status === BIOINFORMATICS_AVAILABLE
                   ? startAnalysis
-                  : study.analyst_id === null || study.analyst_id === session.user_id ? selectStudy : null}
+                  : study.analyst_id === null || sameUserId(study.analyst_id, session.user_id) ? selectStudy : null}
                 actionLabel={study.status === BIOINFORMATICS_AVAILABLE ? 'Tomar estudio' : 'Abrir estudio'}
-                disabled={busy || (study.status === BIOINFORMATICS_ACTIVE && study.analyst_id !== null && study.analyst_id !== session.user_id)}
-              />)}</div>}
+                disabled={busy || (study.status === BIOINFORMATICS_ACTIVE && study.analyst_id !== null && !sameUserId(study.analyst_id, session.user_id))}
+              >{selectedStudy?.id === study.id && <StudyAnalysisPanel
+                study={selectedStudy}
+                panelRef={analysisPanelRef}
+                busy={busy}
+                onSave={savePathologyResult}
+                onError={setError}
+              />}</StudyCard>)}</div>}
         </section>
       </section>}
 
@@ -644,37 +694,16 @@ export default function BioinformaticsDashboard({ session }) {
               statusLabel={study.status === BIOINFORMATICS_AVAILABLE ? 'Disponible' : 'En análisis'}
               onSelect={section === 'disponibles'
                 ? startAnalysis
-                : study.analyst_id === null || study.analyst_id === session.user_id ? selectStudy : null}
+                : study.analyst_id === null || sameUserId(study.analyst_id, session.user_id) ? selectStudy : null}
               actionLabel={section === 'disponibles' ? 'Tomar estudio' : 'Abrir estudio'}
-              disabled={busy || (section === 'analisis' && study.analyst_id !== null && study.analyst_id !== session.user_id)}
-            />)}</div>}
-        {section === 'analisis' && selectedStudy && <section className="bioinformatics-section bioinformatics-analysis-panel">
-          <div className="bioinformatics-section-heading">
-            <div><h2>Completar estudio #{selectedStudy.id}</h2><p>{selectedStudy.patient_name} · DNI {selectedStudy.patient_dni}</p>
-              {selectedStudy.original_study_id && <p><ReanalysisOrigin studyId={selectedStudy.original_study_id} /></p>}</div>
-          </div>
-          <PatientDetails patient={selectedStudy.patient} />
-          <div className="bioinformatics-pathology-cards">
-            {(studyPathologies(selectedStudy).length
-              ? studyPathologies(selectedStudy)
-              : [null]).map((pathology) => {
-              const results = selectedStudy.results || []
-              const result = pathology
-                ? results.find((item) => String(item.codigo_patologia || '').toUpperCase() === pathology.code.toUpperCase())
-                : null
-              return <PathologyAnalysisCard
-                key={`${selectedStudy.id}-${pathology?.code || 'unassigned'}`}
-                study={selectedStudy}
-                pathology={pathology}
-                result={result}
-                includeSecondaryFindings={Boolean(selectedStudy.include_secondary_findings)}
-                busy={busy}
-                onSave={savePathologyResult}
-                onError={setError}
-              />
-            })}
-          </div>
-        </section>}
+              disabled={busy || (section === 'analisis' && study.analyst_id !== null && !sameUserId(study.analyst_id, session.user_id))}
+            >{selectedStudy?.id === study.id && <StudyAnalysisPanel
+              study={selectedStudy}
+              panelRef={analysisPanelRef}
+              busy={busy}
+              onSave={savePathologyResult}
+              onError={setError}
+            />}</StudyCard>)}</div>}
       </section>}
 
       {section === 'historial' && <section className="bioinformatics-section">

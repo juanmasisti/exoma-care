@@ -10,8 +10,13 @@ from app.infrastructure.external_services.errors import ExternalServiceError
 BASE_URL = "https://apigen.test/rest/v1"
 
 
-def client_for(respond):
-    return ApigenClient("test-key", base_url=BASE_URL, transport=httpx.MockTransport(respond))
+def client_for(respond, *, group_id=None):
+    return ApigenClient(
+        "test-key",
+        base_url=BASE_URL,
+        group_id=group_id,
+        transport=httpx.MockTransport(respond),
+    )
 
 
 def test_genes_por_patologia_posts_the_pathology_code():
@@ -19,10 +24,15 @@ def test_genes_por_patologia_posts_the_pathology_code():
         assert request.method == "POST"
         assert request.url.path == "/rest/v1/rpc/genes_por_patologia"
         assert request.headers["apikey"] == "test-key"
-        assert json.loads(request.content) == {"p_patologia": "POMPE"}
+        assert json.loads(request.content) == {
+            "p_patologia": "123",
+            "p_grupo_id": "grupo6",
+        }
         return httpx.Response(200, json=["GAA"])
 
-    assert asyncio.run(client_for(respond).genes_por_patologia("POMPE")) == ["GAA"]
+    assert asyncio.run(
+        client_for(respond, group_id="grupo6").genes_por_patologia("123")
+    ) == ["GAA"]
 
 
 def test_genes_por_patologia_rejects_an_invalid_shape():
@@ -51,6 +61,61 @@ def test_listar_patologias_returns_code_inheritance_and_genes():
         return httpx.Response(200, json=pathologies)
 
     assert asyncio.run(client_for(respond).listar_patologias()) == pathologies
+
+
+def test_listar_patologias_grupo_requests_the_configured_group():
+    pathologies = [
+        {
+            "codigo": "CUSTOM",
+            "nombre": "Patología nueva",
+            "herencia": "autosomica_recesiva",
+            "genes": ["GENE1"],
+            "de_grupo": True,
+        }
+    ]
+
+    def respond(request):
+        assert request.method == "POST"
+        assert request.url.path == "/rest/v1/rpc/listar_patologias"
+        assert json.loads(request.content) == {"p_grupo_id": "grupo6"}
+        return httpx.Response(200, json=pathologies)
+
+    assert asyncio.run(
+        client_for(respond).listar_patologias_grupo("grupo6")
+    ) == pathologies
+
+
+def test_resultado_diagnostico_includes_the_configured_group():
+    def respond(request):
+        assert request.url.path == "/rest/v1/rpc/resultado_diagnostico"
+        assert json.loads(request.content) == {
+            "p_patologia": "123",
+            "p_variantes": ["IDUA:c.-23_18del"],
+            "p_grupo_id": "grupo6",
+        }
+        return httpx.Response(200, json="portador")
+
+    client = client_for(respond, group_id="grupo6")
+    result = asyncio.run(
+        client.resultado_diagnostico("123", ["IDUA:c.-23_18del"])
+    )
+    assert result == "portador"
+
+
+def test_secondary_findings_includes_the_configured_group():
+    def respond(request):
+        assert request.url.path == "/rest/v1/rpc/hallazgos_secundarios"
+        assert json.loads(request.content) == {
+            "p_variantes": ["IDUA:c.-23_18del"],
+            "p_excluir_patologias": ["123"],
+            "p_grupo_id": "grupo6",
+        }
+        return httpx.Response(200, json=[])
+
+    client = client_for(respond, group_id="grupo6")
+    assert asyncio.run(
+        client.hallazgos_secundarios(["IDUA:c.-23_18del"], ["123"])
+    ) == []
 
 
 def test_listar_patologias_rejects_items_without_genes():

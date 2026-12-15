@@ -423,8 +423,10 @@ class FakeGeneCatalog:
         self.known_genes = {"GLA", "GAA", "GENA1", "GENA2", "GENB1", "SHARED1", "EXTRA1", "EXTRA2",
                             "EXTRA3", "EXTRA4", "EXTRA5", "EXTRA6", "BRCA1"}
         self.gene_lookups: list[str] = []
+        self.catalog_groups: list[str] = []
 
-    async def listar_patologias(self):
+    async def listar_patologias_grupo(self, grupo_id):
+        self.catalog_groups.append(grupo_id)
         return copy.deepcopy(self.pathologies)
 
     async def genes_por_patologia(self, codigo):

@@ -32,6 +32,8 @@
 .bioinformatics-study-icon { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 10px; color: #4338ca; background: #eef2ff; }
 .bioinformatics-status { flex: 0 0 auto; padding: 6px 9px; border-radius: 999px; color: #4338ca; background: #eef2ff; font-size: 10px; font-weight: 700; }
 .bioinformatics-status.is-complete { color: #0f766e; background: #ccfbf1; }
+.bioinformatics-urgent { display: flex; align-items: center; gap: 7px; width: fit-content; margin: 12px 0 0; padding: 7px 10px; border: 1px solid #fecaca; border-radius: 8px; color: #991b1b; background: #fef2f2; font-size: 11px; cursor: help; }
+.bioinformatics-urgent span { color: #7f1d1d; }
 .bioinformatics-study-meta { display: flex; flex-wrap: wrap; gap: 9px 17px; margin: 13px 0; color: #64748b; font-size: 11px; }
 .bioinformatics-study-meta span { display: inline-flex; align-items: center; gap: 5px; }
 .bioinformatics-study-actions { display: flex; justify-content: flex-end; margin-top: 13px; }
@@ -53,7 +55,7 @@
 .bioinformatics-empty { display: grid; justify-items: center; gap: 8px; min-height: 150px; align-content: center; color: #64748b; text-align: center; font-size: 12px; }
 .bioinformatics-empty p { margin: 0; }
 .bioinformatics-selection-hint, .bioinformatics-history-note { display: flex; align-items: center; gap: 8px; color: #64748b; font-size: 11px; }
-.bioinformatics-analysis-panel { margin-top: 22px; border-color: #c7d2fe; }
+.bioinformatics-analysis-panel { margin-top: 16px; padding: 16px; border: 1px solid #c7d2fe; border-radius: 10px; background: #fff; scroll-margin-top: 20px; }
 .bioinformatics-pathology-cards { display: grid; gap: 14px; margin-top: 18px; }
 .bioinformatics-pathology-card { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid #dbe3ee; border-radius: 10px; background: #fbfdff; }
 .bioinformatics-pathology-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
