@@ -5,6 +5,8 @@ from app.infrastructure.database.models import Paciente, UserModel
 from app.infrastructure.database.session import SessionLocal
 
 DEMO_PATIENT_DNI = "45000001"
+# Médica DEMO que da de alta al paciente: es quien accede a su ficha (y a quien el paciente puede sumar otros).
+DEMO_PHYSICIAN_USERNAME = "dra.maria.gomez"
 
 
 def seed() -> int:
@@ -26,6 +28,12 @@ def seed() -> int:
             print("Paciente DEMO: falta la cuenta de paciente; ejecutá users primero.")
             return 0
 
+        physician_id = session.scalar(
+            select(UserModel.id).where(
+                UserModel.username == DEMO_PHYSICIAN_USERNAME,
+                UserModel.role == UserRole.TREATING_PHYSICIAN,
+            )
+        )
         session.add(
             Paciente(
                 dni=DEMO_PATIENT_DNI,
@@ -34,6 +42,7 @@ def seed() -> int:
                 fecha_nacimiento=account.date_of_birth,
                 telefono=account.phone,
                 usuario_id=account.id,
+                created_by_physician_id=physician_id,
                 email=account.email,
                 version=1,
             )

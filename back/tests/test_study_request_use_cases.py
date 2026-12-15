@@ -131,6 +131,19 @@ def test_create_with_several_pathologies_merges_genes_without_duplicates(w):
     }
 
 
+def test_a_physician_requests_studies_only_for_records_they_can_access(w):
+    w.repo.add_patient(3, "Paciente de otro médico", created_by_physician_id=OTHER_PHYSICIAN.id)
+    create = lambda: run(w.requests.crear(  # noqa: E731
+        physician_id=PHYSICIAN.id, patient_id=3, pathology_codes=("FABRY",), check_patient_access=True))
+    with pytest.raises(LookupError, match="no está disponible para tu perfil"):
+        create()
+    with pytest.raises(LookupError, match="no está disponible para tu perfil"):
+        run(w.requests.crear(physician_id=PHYSICIAN.id, patient_id=999, pathology_codes=("FABRY",),
+                             check_patient_access=True))
+    w.repo.s["patients"][3]["granted_physicians"] = {PHYSICIAN.id}  # el paciente le dio acceso
+    assert create()["patient_id"] == 3
+
+
 def test_manual_genes_are_shared_across_requested_pathologies(w):
     study = w.study(codes=("TEST-A", "TEST-B"), extra=("EXTRA1",))
     assert w.repo.s["pathology_genes"][study["id"]]["TEST-A"][-1] == "EXTRA1"

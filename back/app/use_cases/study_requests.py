@@ -47,6 +47,8 @@ def _unique_codes(codes: Iterable[str], *, required: bool = True) -> tuple[str, 
     return tuple(seen)
 
 
+NO_PATIENT_ACCESS_MESSAGE = "El paciente no existe o no está disponible para tu perfil."
+
 class StudyRequestService:
     def __init__(
         self,
@@ -87,9 +89,14 @@ class StudyRequestService:
         pathology_codes: Iterable[str],
         additional_genes: Iterable[str] = (),
         include_secondary_findings: bool = False,
+        check_patient_access: bool = False,
     ) -> dict[str, Any]:
         codes = _unique_codes(pathology_codes)
-        if not self._repo.patient_exists(patient_id):
+        if check_patient_access:
+            # Mismo mensaje que si no existiera: no revela fichas ajenas.
+            if not self._repo.physician_can_access_patient(patient_id, physician_id):
+                raise LookupError(NO_PATIENT_ACCESS_MESSAGE)
+        elif not self._repo.patient_exists(patient_id):
             raise LookupError("El paciente no existe.")
         pathologies, genes, pathology_genes = await self.preparar_estudio(codes, additional_genes)
         return self.crear_preparado(

@@ -1,9 +1,12 @@
+from datetime import datetime, timezone
+
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from test_patient_api import client, login, payload
 from app.infrastructure.database.models import Paciente, Usuario
+from app.infrastructure.database.patient_clinical_models import PatientPhysicianAccess
 from app.infrastructure.database.catalog_models import PathologyModel, SymptomModel
 
 
@@ -32,7 +35,7 @@ def test_empty_family_is_optional_and_patient_account_is_created(client):
 
 
 def test_save_read_and_edit_by_another_doctor_preserves_clinical_record(client):
-    http,_=client
+    http,engine=client
     headers,patient,url=setup_family(http)
     result=http.put(url,headers=headers,json={"version":0,"members":[member()]})
     assert result.status_code==200,result.text
@@ -43,6 +46,10 @@ def test_save_read_and_edit_by_another_doctor_preserves_clinical_record(client):
     assert saved["symptoms"][0]["code"]=="DEMO-2"
     assert saved["diagnoses"][0]["name"]=="Prueba A"
     doctor2=login(http,2)
+    assert http.get(url,headers=doctor2).status_code==404  # sin permiso del paciente
+    with Session(engine) as session:
+        session.add(PatientPhysicianAccess(patient_id=patient["id"], physician_id=2, granted_at=datetime.now(timezone.utc)))
+        session.commit()
     assert http.get(url,headers=doctor2).json()["version"]==1
     changed=http.put(url,headers=doctor2,json={"version":1,"members":[member(full_name="Nombre actualizado")]})
     assert changed.status_code==200 and changed.json()["version"]==2

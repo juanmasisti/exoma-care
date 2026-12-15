@@ -139,6 +139,8 @@ async def create_study_request(
         return await service.crear(
             physician_id=actor.id,
             patient_id=body.patient_id,
+            # El médico pide estudios solo de las fichas a las que accede (creador o autorizado por el paciente).
+            check_patient_access=actor.role is UserRole.TREATING_PHYSICIAN,
             pathology_codes=body.pathology_codes,
             additional_genes=body.additional_genes,
             include_secondary_findings=body.include_secondary_findings,

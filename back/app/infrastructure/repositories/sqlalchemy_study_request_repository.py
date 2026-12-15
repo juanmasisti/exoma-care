@@ -26,6 +26,7 @@ from app.domain.entities.study_request import (
 from app.domain.interfaces.study_request_repository import DuplicateOperationError
 from app.infrastructure.database.models import Paciente, Usuario
 from app.infrastructure.database.patient_clinical_models import PatientClinicalRevision
+from app.infrastructure.repositories.sqlalchemy_patient_repository import SQLAlchemyPatientRepository
 from app.infrastructure.database.study_models import (
     CouponModel,
     CoverageDemandModel,
@@ -80,6 +81,10 @@ class SqlAlchemyStudyRequestRepository:
 
     def patient_exists(self, patient_id: int) -> bool:
         return self._session.get(Paciente, patient_id) is not None
+
+    def physician_can_access_patient(self, patient_id: int, physician_id: int) -> bool:
+        # La regla de acceso a la ficha vive en el repositorio de pacientes: una sola definición.
+        return SQLAlchemyPatientRepository(self._session).physician_can_access(patient_id, physician_id)
 
     def patient_id_for_user(self, user_id: int) -> int | None:
         return self._session.scalar(select(Paciente.id).where(Paciente.usuario_id == user_id))

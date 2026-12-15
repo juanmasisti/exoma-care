@@ -110,6 +110,13 @@ class InMemoryStudyRequestRepository:
     def patient_exists(self, patient_id: int) -> bool:
         return patient_id in self.s["patients"]
 
+    def physician_can_access_patient(self, patient_id: int, physician_id: int) -> bool:
+        patient = self.s["patients"].get(patient_id)
+        if patient is None:
+            return False
+        creator = patient.get("created_by")
+        return creator in (None, physician_id) or physician_id in patient.get("granted_physicians", ())
+
     def patient_id_for_user(self, user_id: int) -> int | None:
         for patient_id, data in self.s["patients"].items():
             if data["user_id"] == user_id:

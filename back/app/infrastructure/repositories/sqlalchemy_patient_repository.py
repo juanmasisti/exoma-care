@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import and_, delete, func, insert, or_, select
+from sqlalchemy import and_, delete, exists, func, insert, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
@@ -13,7 +13,7 @@ from app.domain.interfaces.patient_repository import PatientConflict
 from app.infrastructure.database.models import Paciente, Usuario
 from app.infrastructure.database.security import hash_password
 from app.infrastructure.database.patient_clinical_models import (
-    PatientClinicalRevision, patient_pathologies, patient_symptoms,
+    PatientClinicalRevision, PatientPhysicianAccess, patient_pathologies, patient_symptoms,
 )
 
 
@@ -22,8 +22,24 @@ class SQLAlchemyPatientRepository:
         self.session = session
 
     @staticmethod
-    def _scope(statement, physician_scope):
-        return statement.where(Paciente.created_by_physician_id == physician_scope) if physician_scope is not None else statement
+    def access_condition(physician_id: int):
+        """Fichas que ve un médico: las que creó, las que el paciente le compartió y las sin creador.
+
+        Sin creador quedan los pacientes cargados antes de registrar quién los dio de alta: siguen
+        visibles para todos los médicos, como hasta ahora, para no dejarlos huérfanos.
+        """
+        granted = exists().where(PatientPhysicianAccess.patient_id == Paciente.id,
+                                 PatientPhysicianAccess.physician_id == physician_id)
+        return or_(Paciente.created_by_physician_id == physician_id, Paciente.created_by_physician_id.is_(None), granted)
+
+    @classmethod
+    def _scope(cls, statement, physician_scope):
+        return statement.where(cls.access_condition(physician_scope)) if physician_scope is not None else statement
+
+    def physician_can_access(self, patient_id: int, physician_id: int) -> bool:
+        return self.session.scalar(
+            select(Paciente.id).where(Paciente.id == patient_id, self.access_condition(physician_id))
+        ) is not None
 
     def _record(self, patient, revision):
         snapshot = revision.snapshot if revision else {}
