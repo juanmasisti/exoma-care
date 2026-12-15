@@ -10,3 +10,5 @@ export async function getIndicador(nombre, filtros) {
 }
 export async function getEstado() { return (await api.get('/indicadores/estado')).data }
 export async function getProvincias() { return (await api.get('/indicadores/provincias')).data }
+// Solo super admin: vuelve a correr el ETL y devuelve la corrida nueva.
+export async function actualizarDatos() { return (await api.post('/indicadores/actualizar')).data }

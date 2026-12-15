@@ -6,6 +6,7 @@ from app.domain.entities.study import BIOINFORMATICS_STATUSES
 from app.infrastructure.warehouse.models import DimCentroModel, EtlRunModel, FactEstadoModel, FactMuestraModel, FactResultadoModel
 from app.infrastructure.warehouse.repository_clinica import DemandaClinicaQueries
 from app.infrastructure.warehouse.repository_estudios import EstudiosPagosQueries
+from app.infrastructure.warehouse.repository_logistica import LogisticaQueries
 
 
 def contar_si(condicion):
@@ -24,7 +25,7 @@ def filtrar(consulta, columna_fecha, filtros: Filtros, con_provincia=True):
     return consulta
 
 
-class SQLAlchemyIndicatorsRepository(EstudiosPagosQueries, DemandaClinicaQueries):  # cada área suma su mezcla
+class SQLAlchemyIndicatorsRepository(EstudiosPagosQueries, DemandaClinicaQueries, LogisticaQueries):  # cada área suma su mezcla
     def __init__(self, session: Session):
         self.session = session
 

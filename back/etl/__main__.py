@@ -18,7 +18,7 @@ from etl.facts_estudios import (
 from etl.facts_pagos import cargar_fact_pago, medicos_de_cupones
 from etl.facts_bioinformatica import cargar_fact_estado_bio, cargar_fact_resultado
 from etl.facts_bioinformatica import leer_estudios as leer_estudios_bio
-from etl.facts_logistica import cargar_fact_muestra, dia_argentina, leer_muestras
+from etl.facts_logistica import cargar_fact_estado_logistica, cargar_fact_muestra, dia_argentina, leer_muestras
 from etl.staging import copiar_a_staging
 
 # Desde antes del primer dato hasta un año adelante (los turnos futuros también tienen fecha).
@@ -63,7 +63,10 @@ def correr_etl(origen, destino) -> dict:
 
 
 def cargar_estudios_y_pagos(session, contextos, centros) -> dict[str, int]:
-    """Hechos de estudios y pagos (Tomás), sobre las dimensiones clínicas de Juanma."""
+    """Hechos de estudios y pagos (Tomás), sobre las dimensiones clínicas de Juanma.
+
+    También los tramos logísticos de fact_estado: usan el mismo historial de estudios y el centro de cada uno.
+    """
     obras_sociales = cargar_dim_obra_social(session)
     medios = cargar_dim_medio_pago(session)
     medicos = claves_medicos(session, medicos_de_cupones(session).values())
@@ -72,7 +75,8 @@ def cargar_estudios_y_pagos(session, contextos, centros) -> dict[str, int]:
     pagos = pagos_por_estudio(session)
     claves = cargar_fact_estudio(session, estudios, contextos, centros, obras_sociales, pagos, eventos)
     centros_por_estudio = {e.id: centros.get(e.centro_origen_id) for e in estudios}
-    return {"fact_estudio": len(claves),
+    return {**cargar_fact_estado_logistica(session, centros, eventos, centros_por_estudio),
+            "fact_estudio": len(claves),
             "fact_estado_estudios": cargar_fact_estado_estudios(session, eventos, centros_por_estudio),
             "fact_pago": cargar_fact_pago(session, pagos, claves,
                                           {e: c.medico_id for e, c in contextos.items()}, medicos,

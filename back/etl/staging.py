@@ -5,7 +5,9 @@ TABLAS = ["provinces", "extraction_centers", "appointments", "extraction_notices
           "patients", "users", "studies", "study_pathologies",
           # Estudios y pagos (Tomás).
           "study_budgets", "coverage_requests", "financial_operations", "coupons", "payment_quotes",
-          "payment_attempts", "provider_payments", "invoices", "audit_log"]
+          "payment_attempts", "provider_payments", "invoices", "audit_log",
+          # Logística (pregunta 5): historial de las muestras.
+          "sample_events"]
 
 # Lista explícita: agregar columnas operativas no debe copiar credenciales o historias.
 # La fecha de nacimiento se necesita para calcular la edad a la fecha de la solicitud (Juanma) y si un Pompe
@@ -29,6 +31,7 @@ COLUMNAS = {
     "invoices": ("operation_id", "status"),
     # Del historial solo hacen falta los cambios de los estudios (el filtro de filas va en el transform).
     "audit_log": ("id", "at", "entity", "entity_id", "changes"),
+    "sample_events": ("id", "sample_id", "to_status", "at"),
 }
 
 

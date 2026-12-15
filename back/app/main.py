@@ -29,7 +29,9 @@ from app.api.routes.payment_webhooks import router as payment_webhook_router
 from app.api.routes.invoices import router as invoice_router
 from app.api.routes.indicators import router as indicators_router
 from app.api.routes.indicators_clinica import router as indicators_clinica_router
+from app.api.routes.indicators_actualizar import router as indicators_actualizar_router
 from app.api.routes.indicators_estudios import router as indicators_estudios_router
+from app.api.routes.indicators_logistica import router as indicators_logistica_router
 
 app = FastAPI(title="EXOMA CARE API")
 
@@ -63,3 +65,5 @@ app.include_router(invoice_router)
 app.include_router(indicators_router)
 app.include_router(indicators_estudios_router)
 app.include_router(indicators_clinica_router)
+app.include_router(indicators_logistica_router)
+app.include_router(indicators_actualizar_router)
