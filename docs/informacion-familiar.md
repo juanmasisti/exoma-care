@@ -4,7 +4,7 @@ Reglas y decisiones: [005-informacion-familiar](decisiones/005-informacion-famil
 
 ## API
 
-JWT con rol `treating_physician`. El permiso es global entre médicos y siempre se comprueba que el paciente exista.
+JWT con rol `treating_physician`. Accede el médico con acceso a la ficha del paciente (creador o autorizado por el paciente, [decisión 025](decisiones/025-acceso-medicos-historia-clinica.md)); sin acceso, 404.
 
 | Método/ruta | Resultado |
 | --- | --- |
@@ -59,7 +59,7 @@ Desde `front`, en otra terminal: `npm run dev`. El módulo está en Médico → 
 Backend desde `back`: `./.venv/Scripts/python.exe -m pytest -q`.
 Frontend desde `front`: `npm test`, `npm run lint`, `npm run build`.
 
-Se verifican permisos globales entre médicos, familia vacía, guardado sin crear usuarios/pacientes, rechazo atómico, diagnóstico conocido sin exigir cardinal, diferencias unknown/none, versiones y concurrencia, snapshots estables frente a cambios de catálogo y migración sin alterar evidencia clínica anterior. La interfaz se comprueba con React/happy-dom y HTTP simulado; esto no equivale a integración real de PDF ni revisión visual completa.
+Se verifican el acceso del médico a la ficha, familia vacía, guardado sin crear usuarios/pacientes, rechazo atómico, diagnóstico conocido sin exigir cardinal, diferencias unknown/none, versiones y concurrencia, snapshots estables frente a cambios de catálogo y migración sin alterar evidencia clínica anterior. La interfaz se comprueba con React/happy-dom y HTTP simulado; esto no equivale a integración real de PDF ni revisión visual completa.
 
 
 ## Reconciliar una base local de la antigua 0004 familiar

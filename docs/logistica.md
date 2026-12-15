@@ -219,9 +219,9 @@ Qué hace, todo en una transacción:
 2. El turno `booked` del estudio pasa a `attended`: el aviso prueba que el paciente fue. Si ya
    estaba `attended`, se usa ese.
 3. Se crea la muestra vinculada al turno y al aviso:
-   - 2 ml o más: `ready_for_pickup` y vigente; el estudio pasa a `listo_para_retirar`.
-   - Menos de 2 ml: nace `discarded`, no vigente; el estudio pasa a `requiere_remuestreo` y se
-     avisa por mail a paciente y médico (ver T03c).
+   - Nace `ready_for_pickup` y vigente, con el volumen informado; el estudio pasa a `listo_para_retirar`.
+     Si después la muestra no tiene la calidad necesaria, el administrativo pide el remuestreo
+     ([Remuestreo por falta de calidad](#remuestreo-por-falta-de-calidad)).
 
 Respuesta: 201 con `{"sample_id": 1, "sample_status": "ready_for_pickup", "study_status": "listo_para_retirar"}`.
 Aviso repetido: 200 con el resultado de la primera vez.
@@ -305,8 +305,8 @@ bioinformática salen de sus constantes (`StudyStatus.IN_BIOINFORMATICS`, `Study
 "Seguimiento" en `/paciente/estudios/ID/seguimiento` (solo `patient`; miga de pan "Mis turnos ›
 Seguimiento"). Muestra la etapa actual con una explicación corta y la lista de etapas (hechas,
 actual y por venir). En remuestreo, en lugar de la lista, explica que hay que repetir la extracción, que es el mismo
-estudio y no se paga de nuevo, el motivo (el que cargó bioinformática o, si no hay, el volumen
-mínimo de 2 ml) y el botón "Sacar turno nuevo", que lleva a la reserva con ese estudio elegido.
+estudio y no se paga de nuevo, el motivo (el que cargó el administrativo o, en muestras viejas sin
+motivo, un texto genérico) y el botón "Sacar turno nuevo", que lleva a la reserva con ese estudio elegido.
 Las muestras descartadas quedan en "Muestras anteriores", con la fecha de la extracción y el
 volumen. Estados de carga y de error con "Reintentar".
 
@@ -319,16 +319,26 @@ Se llega navegando dentro de la app (la sesión está en memoria y se pierde al 
   no tiene turno vigente).
 
 Para probarlo en el navegador: reservar un turno, mandar el aviso con el simulador (sección
-"Simulación del bot") y entrar desde "Mis turnos". Con `1.9` ml aparece el remuestreo; con
-`2.5`, "Muestra lista para retirar".
+"Simulación del bot") y entrar desde "Mis turnos": aparece "Muestra lista para retirar". Para ver el
+remuestreo, pedirlo como administrativo desde Estados de Estudios.
 
 Pruebas: `back/tests/test_extraction_api.py`, `front/tests/turnos-seguimiento.test.mjs` y
 `front/tests/turnos-mis-turnos.test.mjs`.
 Detalles en la [decisión 013](decisiones/013-seguimiento-paciente.md).
 
+## Remuestreo por falta de calidad
+
+El laboratorio avisa por fuera que la muestra no sirve y el administrativo lo registra en **Estados de
+Estudios** («Pedir remuestreo por falta de calidad», con motivo). `POST
+/api/solicitudes-estudio/{id}/muestras/remuestreo` `{"motivo": "..."}` (rol `lab_administrator`): descarta la
+muestra vigente, el estudio vuelve a `requiere_remuestreo` y se avisa por mail. Solo con la muestra lista para
+retirar, recibida o en viaje al laboratorio de secuenciación; no en lote ni con el transportista (409), ni con
+el resultado disponible (409). Sin muestra vigente, 404. Detalles en la
+[decisión 024](decisiones/024-remuestreo-por-calidad.md).
+
 ## Aviso de remuestreo por mail (T03c)
 
-Cuando el estudio pasa a `requiere_remuestreo` (aviso con menos de 2 ml o
+Cuando el estudio pasa a `requiere_remuestreo` (remuestreo por falta de calidad,
 `solicitar_remuestreo`), después de confirmar los cambios se manda un mail con el servicio de
 avisos de Camila (`EnviarNotificacionUseCase`, que también lo registra en `notification_logs`).
 No hay endpoint nuevo.
@@ -348,13 +358,8 @@ No hay endpoint nuevo.
 
 Para probar el envío real: `NOTIFICATIONS_API_KEY` (y, si cambia, `NOTIFICATIONS_BASE_URL`) en
 `back/.env`, un paciente con un mail propio y un estudio con turno reservado. Con el back
-levantado, como en [Simulación del bot](#simulación-del-bot), desde `back`, el simulador con
-menos de 2 ml (si avisos tarda, el simulador puede cortar a los 5 s aunque el back responda
-201: el resultado se ve en el log del back o en el seguimiento):
-
-```powershell
-.\.venv\Scripts\python.exe -m scripts.simular_aviso_extraccion EST-000001 1.9
-```
+levantado, mandar el aviso con el simulador y después pedir el remuestreo como administrativo desde
+Estados de Estudios (el mail sale al confirmar; si falla, queda en el log del back).
 
 Pruebas: `back/tests/test_extraction_api.py` (con un doble del caso de uso: ninguna sale a
 internet). Detalles en la [decisión 014](decisiones/014-aviso-remuestreo.md).
@@ -401,8 +406,8 @@ centro DEMO). El catálogo de genes es fijo (Fabry, gen GLA): el seeder no consu
 
 Para probarlo: `DEMO_TOOLS_ENABLED=true` en `back/.env` (vale desde el pedido siguiente, sin
 reiniciar el back), reservar un turno
-como paciente, entrar como administrativo y elegir "Simular aviso del bot". Con menos de 2 ml el
-estudio queda en remuestreo y se manda el mail.
+como paciente, entrar como administrativo y elegir "Simular aviso del bot". La muestra queda lista
+para retirar con cualquier volumen.
 
 Pruebas: `back/tests/test_demo_extraction_api.py` y `front/tests/simulador-bot.test.mjs`.
 Detalles en la [decisión 015](decisiones/015-simulador-bot.md).

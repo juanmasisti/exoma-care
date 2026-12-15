@@ -1,5 +1,7 @@
 # EC-07: pacientes e información clínica
 
+> El permiso global entre médicos fue reemplazado por la [decisión 025](025-acceso-medicos-historia-clinica.md).
+
 Fecha: 2026-10-29. Rama: feature/pacientes-clinica, iniciada desde develop.
 
 ## Reglas confirmadas por Juanma

@@ -1,5 +1,7 @@
 # EC-08: información familiar del paciente
 
+> El permiso global entre médicos fue reemplazado por la [decisión 025](025-acceso-medicos-historia-clinica.md).
+
 Fecha: 31/10/2026. Rama feature/informacion-familiar desde develop a3f8c48.
 
 ## Requisitos y acuerdos

@@ -1,5 +1,7 @@
 # Aviso de extracción y remuestreo (T03, EC-16)
 
+> La regla de volumen mínimo fue reemplazada por el remuestreo por falta de calidad ([decisión 024](024-remuestreo-por-calidad.md)).
+
 Fecha: 13/11/2026. Área de logística (Ivo).
 
 ## Qué se hizo
