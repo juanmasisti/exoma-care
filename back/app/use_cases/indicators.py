@@ -2,13 +2,14 @@ from app.domain.entities.indicators import Filtros
 from app.domain.interfaces.indicators_repository import IndicatorsRepository
 from app.use_cases.indicators_clinica import DemandaClinicaIndicadores
 from app.use_cases.indicators_estudios import EstudiosPagosIndicadores
+from app.use_cases.indicators_logistica import LogisticaIndicadores
 
 
 def porcentaje(parte, total) -> float:
     return round(100 * parte / total, 1) if total else 0.0
 
 
-class IndicatorsService(EstudiosPagosIndicadores, DemandaClinicaIndicadores):  # cada área suma su mezcla
+class IndicatorsService(EstudiosPagosIndicadores, DemandaClinicaIndicadores, LogisticaIndicadores):  # cada área suma su mezcla
     def __init__(self, repository: IndicatorsRepository):
         self.repository = repository
 

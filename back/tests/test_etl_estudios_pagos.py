@@ -120,8 +120,9 @@ def test_fact_estudio_usa_las_dimensiones_clinicas_y_el_centro_del_turno(origen,
 
 def test_fact_estado_tiene_los_pasos_de_solicitud_a_pago_con_sus_horas(origen, destino):
     correr_etl(origen, destino)
-    estados = filas(destino, "SELECT estado, horas FROM fact_estado WHERE entidad = 'estudio' ORDER BY entrada")
-    # turno_sacado y resultado_disponible son de logística y bioinformática; samples no es de estudios.
+    estados = filas(destino, "SELECT estado, horas FROM fact_estado WHERE entidad = 'estudio' "
+                             "AND estado NOT IN ('turno_sacado') ORDER BY entrada")
+    # turno_sacado (cargado por logística) y resultado_disponible son de otras áreas; samples no es de estudios.
     assert estados == [{"estado": "creado", "horas": 24.0}, {"estado": "pendiente_pago", "horas": 24.0},
                        {"estado": "pagado", "horas": 2.0}]
 
