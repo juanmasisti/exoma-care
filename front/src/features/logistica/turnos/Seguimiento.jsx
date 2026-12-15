@@ -9,12 +9,12 @@ import { dateLabel } from './fecha.js'
 import LineaDeTiempo from '../historial/LineaDeTiempo.jsx'
 import './turnos.css'
 
-// Motivo del último descarte: el que cargó bioinformática (siempre lo exige) o, si no hay, la muestra
-// nació descartada por volumen (regla de 2 ml del back, MIN_SAMPLE_VOLUME_ML).
+// Motivo del último descarte: el que cargó el administrativo al pedir el remuestreo por falta de calidad
+// (siempre lo exige). Las muestras viejas descartadas por volumen no tienen motivo: texto genérico.
 function resampleReason(samples) {
   const discarded = samples.filter((sample) => sample.status === 'discarded').at(-1)
   const reason = discarded?.events.findLast((event) => event.to_status === 'discarded')?.reason
-  return reason || 'La muestra no alcanzó el volumen mínimo de 2 ml.'
+  return reason || 'La muestra no tuvo la calidad necesaria para el análisis.'
 }
 
 export default function Seguimiento({ session }) {

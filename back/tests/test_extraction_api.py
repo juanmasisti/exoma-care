@@ -59,6 +59,17 @@ def notice(http, volume="2.0", external_id="bot-1", code="EST-000001", headers=H
                      json={"external_id": external_id, "study_code": code, "volume_ml": volume, "taken_at": TAKEN_AT})
 
 
+def quality_resample(http, study_id=PAID, motivo="ADN degradado", user=ADMIN):
+    return http.post(f"/api/solicitudes-estudio/{study_id}/muestras/remuestreo", headers=login(http, user),
+                     json={"motivo": motivo})
+
+
+def extract_and_resample(http, volume="2.5", external_id="bot-1", motivo="ADN degradado"):
+    """Extracción con muestra vigente y remuestreo por falta de calidad pedido por el administrativo."""
+    assert notice(http, volume, external_id=external_id).status_code == 201
+    assert quality_resample(http, motivo=motivo).status_code == 200
+
+
 def rows(engine, model):
     with Session(engine) as session:
         return session.scalars(select(model).order_by(model.id)).all()
@@ -93,37 +104,98 @@ def test_2_ml_leaves_the_sample_ready_and_the_appointment_attended(extraction):
     assert http.delete(f"/api/appointments/{appointment_id}", headers=login(http)).status_code == 409
 
 
-def test_1_9_ml_is_born_discarded_and_requires_resample(extraction):
+def test_a_low_volume_no_longer_discards_the_sample(extraction):
     http, engine, notifier = extraction
     book(http)
-    response = notice(http, "1.9")
+    response = notice(http, "0.5")
     assert response.status_code == 201
-    assert response.json()["sample_status"] == "discarded"
-    assert response.json()["study_status"] == "requiere_remuestreo"
+    assert (response.json()["sample_status"], response.json()["study_status"]) == (
+        "ready_for_pickup", "listo_para_retirar")
+    [sample] = rows(engine, SampleModel)
+    assert (sample.status, sample.is_current, sample.volume_ml) == ("ready_for_pickup", True, Decimal("0.50"))
+    assert notifier.calls == []
+
+
+def test_admin_requests_a_quality_resample(extraction):
+    http, engine, notifier = extraction
+    book(http)
+    notice(http, "2.5")
+    response = quality_resample(http, motivo="  ADN degradado  ")
+    assert (response.status_code, response.json()) == (200, {"study_id": PAID, "study_status": "requiere_remuestreo"})
     [sample] = rows(engine, SampleModel)
     assert (sample.status, sample.is_current) == ("discarded", False)
-    [event] = rows(engine, SampleEventModel)
-    assert (event.from_status, event.to_status) == (None, "discarded")  # nace descartada, no es una transición
+    discard = rows(engine, SampleEventModel)[-1]
+    assert (discard.from_status, discard.to_status, discard.reason, discard.actor_id) == (
+        "ready_for_pickup", "discarded", "ADN degradado", ADMIN)
     assert study_status(engine, PAID) == "requiere_remuestreo"
-    assert notifier.calls == [(PAID, sample.id, "Volumen insuficiente: 1.9 ml (mínimo 2 ml).")]
+    assert notifier.calls == [(PAID, sample.id, "ADN degradado")]
+    # Ya no hay muestra vigente: un segundo pedido no vuelve a descartar ni a avisar.
+    assert quality_resample(http).status_code == 404
+    assert len(notifier.calls) == 1
+
+
+@pytest.mark.parametrize("sample_status", ["received", "in_transit_to_sequencing_lab"])
+def test_quality_resample_from_the_central_lab_or_on_the_way_to_sequencing(extraction, sample_status):
+    http, engine, _ = extraction
+    book(http)
+    notice(http, "2.5")
+    with Session(engine) as session:
+        session.execute(SampleModel.__table__.update().values(status=sample_status))
+        session.commit()
+    assert quality_resample(http).status_code == 200
+    assert study_status(engine, PAID) == "requiere_remuestreo"
+
+
+@pytest.mark.parametrize("sample_status", ["with_transporter", "in_sample_set"])
+def test_quality_resample_is_rejected_with_the_transporter_or_in_a_sample_set(extraction, sample_status):
+    http, engine, notifier = extraction
+    book(http)
+    notice(http, "2.5")
+    with Session(engine) as session:
+        session.execute(SampleModel.__table__.update().values(status=sample_status))
+        session.commit()
+    response = quality_resample(http)
+    assert response.status_code == 409
+    assert sample_status in response.json()["detail"]
+    assert study_status(engine, PAID) == "listo_para_retirar"
+    assert notifier.calls == []
+
+
+def test_quality_resample_rules(extraction):
+    http, engine, notifier = extraction
+    assert quality_resample(http).status_code == 404  # sin muestra vigente
+    book(http)
+    notice(http, "2.5")
+    for motivo in ("", "   ", "x" * 501):
+        assert quality_resample(http, motivo=motivo).status_code == 422
+    for user in (DOCTOR, SOFIA):
+        assert quality_resample(http, user=user).status_code == 403
+    assert http.post(f"/api/solicitudes-estudio/{PAID}/muestras/remuestreo", json={"motivo": "x"}).status_code == 401
+    with Session(engine) as session:
+        session.execute(StudyModel.__table__.update().values(status=RESULT_AVAILABLE_STATUS))
+        session.commit()
+    assert quality_resample(http).status_code == 409
+    [sample] = rows(engine, SampleModel)
+    assert (sample.status, sample.is_current) == ("ready_for_pickup", True)
+    assert notifier.calls == []
 
 
 def test_repeated_notice_returns_the_same_result_without_duplicating(extraction, caplog):
     http, engine, notifier = extraction
     book(http)
-    first = notice(http, "1.9")
-    again = notice(http, "1.9")
+    first = notice(http, "2.5")
+    again = notice(http, "2.5")
     assert (first.status_code, again.status_code) == (201, 200)
     assert again.json() == first.json()
     with caplog.at_level(logging.WARNING, logger="app.use_cases.extraction"):
-        assert notice(http, "1.90").status_code == 200  # mismo volumen con otro formato: no es otro contenido
+        assert notice(http, "2.50").status_code == 200  # mismo volumen con otro formato: no es otro contenido
         assert caplog.text == ""
         different = notice(http, "3.0")
     assert (different.status_code, different.json()) == (200, first.json())
     assert "bot-1 repetido con otro contenido" in caplog.text
     counts = count(engine, ExtractionNoticeModel), count(engine, SampleModel), count(engine, SampleEventModel)
     assert counts == (1, 1, 1)
-    assert len(notifier.calls) == 1
+    assert notifier.calls == []
 
 
 def test_webhook_requires_the_shared_secret(extraction, monkeypatch):
@@ -168,7 +240,7 @@ def test_notifier_failure_does_not_undo_the_notice(extraction, caplog):
     app.dependency_overrides[get_resample_notifier] = FailingNotifier
     book(http)
     with caplog.at_level(logging.ERROR, logger="app.use_cases.extraction"):
-        assert notice(http, "1.9").status_code == 201
+        extract_and_resample(http)
     assert "No se pudo avisar el remuestreo del estudio 1." in caplog.text
     assert study_status(engine, PAID) == "requiere_remuestreo"
     assert count(engine, SampleModel) == 1
@@ -202,7 +274,7 @@ def test_notice_uses_an_appointment_already_marked_attended(extraction):
 def test_resample_keeps_the_same_study_and_history(extraction):
     http, engine, _ = extraction
     book(http)
-    notice(http, "1.9", external_id="bot-1")
+    extract_and_resample(http, external_id="bot-1")
     studies = count(engine, StudyModel)
     rebooked = book(http, starts_at="2026-11-04T10:00:00-03:00")
     assert rebooked.status_code == 201
@@ -221,7 +293,7 @@ def test_resample_with_a_new_appointment_earlier_than_the_attended_one(extractio
     # el aviso tiene que ir al reservado, no al de fecha más tardía.
     http, engine, _ = extraction
     old = book(http, starts_at="2026-11-04T10:00:00-03:00").json()["id"]
-    notice(http, "1.9", external_id="bot-1")
+    extract_and_resample(http, external_id="bot-1")
     new = book(http, starts_at=MONDAY_10).json()["id"]
     assert notice(http, "2.5", external_id="bot-2").status_code == 201
     first, second = rows(engine, SampleModel)
@@ -234,7 +306,7 @@ def test_an_attended_appointment_that_already_has_a_sample_is_not_reused(extract
     # Remuestreo con el turno nuevo marcado ausente: el aviso no puede colgarse del viejo, que ya tiene muestra.
     http, engine, _ = extraction
     book(http, starts_at="2026-11-04T10:00:00-03:00")
-    notice(http, "1.9", external_id="bot-1")
+    extract_and_resample(http, external_id="bot-1")
     new = book(http).json()["id"]
     http.patch(f"/api/appointments/{new}/attendance", headers=login(http, ADMIN), json={"attended": False})
     response = notice(http, "2.5", external_id="bot-2")
@@ -309,7 +381,7 @@ def test_resample_email_goes_to_patient_and_physician(extraction, email_avisos):
         session.get(Paciente, 1).created_by_physician_id = DOCTOR
         session.commit()
     book(http)
-    assert notice(http, "1.9").status_code == 201
+    extract_and_resample(http, motivo="ADN degradado")
     [sample] = rows(engine, SampleModel)
     [datos] = email_avisos.sent
     assert datos.destinatarios == ["demo1@example.test", "demo4@example.test"]
@@ -317,12 +389,12 @@ def test_resample_email_goes_to_patient_and_physician(extraction, email_avisos):
     assert datos.referencia == str(PAID)
     assert datos.asunto == "Hay que repetir la extracción del estudio EST-000001"
     assert "EST-000001" in datos.mensaje
-    assert "Motivo: Volumen insuficiente: 1.9 ml (mínimo 2 ml)." in datos.mensaje
+    assert "Motivo: ADN degradado" in datos.mensaje
     assert "sacar un turno nuevo" in datos.mensaje
     assert "Sofía" not in datos.mensaje and "45000001" not in datos.mensaje
 
 
-def test_resample_email_from_bioinformatics_outside_the_threadpool(extraction):
+def test_resample_email_outside_the_threadpool(extraction):
     http, engine, _ = extraction
     book(http)
     notice(http, "2.5")
@@ -350,7 +422,7 @@ def test_email_failure_does_not_break_the_webhook(extraction, monkeypatch, caplo
         monkeypatch.setenv("NOTIFICATIONS_API_KEY", "")
     book(http)
     with caplog.at_level(logging.ERROR, logger="app.use_cases.extraction"):
-        assert notice(http, "1.9").status_code == 201
+        extract_and_resample(http)
     assert "No se pudo avisar el remuestreo del estudio 1." in caplog.text
     assert study_status(engine, PAID) == "requiere_remuestreo"
     assert http.get(f"/api/studies/{PAID}/tracking", headers=login(http)).status_code == 200
@@ -371,7 +443,7 @@ def test_resample_email_without_patient_email_is_skipped(caplog):
 def test_tracking_shows_the_samples_and_the_resample(extraction):
     http, engine, _ = extraction
     book(http)
-    notice(http, "1.9")
+    extract_and_resample(http, volume="1.9", motivo="ADN degradado")
     response = http.get(f"/api/studies/{PAID}/tracking", headers=login(http))
     assert response.status_code == 200
     body = response.json()
@@ -380,8 +452,9 @@ def test_tracking_shows_the_samples_and_the_resample(extraction):
         "requires_new_extraction": True}
     [sample] = body["samples"]
     assert (sample["volume_ml"], sample["status"], sample["is_current"]) == ("1.90", "discarded", False)
-    assert sample["events"] == [{"from_status": None, "to_status": "discarded", "reason": None,
-                                 "at": "2026-11-02T10:05:00-03:00"}]
+    assert sorted((event["from_status"] or "", event["to_status"], event["reason"] or "")
+                  for event in sample["events"]) == [
+        ("", "ready_for_pickup", ""), ("ready_for_pickup", "discarded", "ADN degradado")]
     without_samples = http.get(f"/api/studies/{AUTHORIZED}/tracking", headers=login(http)).json()
     assert (without_samples["requires_new_extraction"], without_samples["samples"]) == (False, [])
 
@@ -434,7 +507,7 @@ def test_tracking_brings_the_date_of_each_stage_of_the_current_sample(extraction
 def test_after_a_resample_there_are_no_stage_dates_until_the_new_sample(extraction):
     http, engine, _ = extraction
     book(http)
-    notice(http, "1.5")  # nace descartada: no hay muestra vigente
+    extract_and_resample(http)  # la muestra se descartó: no hay muestra vigente
     tracking = http.get(f"/api/studies/{PAID}/tracking", headers=login(http, SOFIA)).json()
     assert (tracking["stage"], tracking["stage_dates"]) == ("resample", {})
 
@@ -443,7 +516,7 @@ def test_my_trackings_list_own_studies_with_a_sample(extraction):
     http, _, _ = extraction
     assert http.get("/api/studies/tracking/mine", headers=login(http)).json() == []
     book(http)
-    notice(http, "1.9")
+    extract_and_resample(http)
     assert book(http, OTHERS_STUDY, starts_at="2026-11-02T11:00:00-03:00", user=OTHER_PATIENT).status_code == 201
     assert notice(http, "2.5", external_id="bot-2", code="EST-000005").status_code == 201
     response = http.get("/api/studies/tracking/mine", headers=login(http))

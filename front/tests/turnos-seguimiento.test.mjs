@@ -46,12 +46,12 @@ test('sin muestra todavía, lo dice en palabras simples',async()=>{
   assert.equal(container.querySelector('.turnos-history'),null)
 })
 
-test('en remuestreo por volumen explica que hay que repetir la extracción y ofrece el turno nuevo',async()=>{
+test('en remuestreo sin motivo cargado explica que hay que repetir la extracción y ofrece el turno nuevo',async()=>{
   fake.tracking=tracking('resample',[discardedSample()],'requiere_remuestreo')
   await render(TRACKING)
   assert.equal(title(),'Estudio EST-000007: Hay que repetir la extracción')
   assert.match(container.textContent,/no tenés que pagar de nuevo/)
-  assert.match(container.textContent,/Motivo: La muestra no alcanzó el volumen mínimo de 2 ml/)
+  assert.match(container.textContent,/Motivo: La muestra no tuvo la calidad necesaria para el análisis/)
   assert.equal(newBookingLink().textContent,'Sacar turno nuevo')
   assert.equal(container.querySelector('.turnos-stages'),null)
   assert.match(container.querySelector('.turnos-history').textContent,/miércoles, 4 de noviembre de 2026: 1,90 ml, descartada/)

@@ -45,13 +45,11 @@ export default function SimularAviso({ session }) {
   return <ClinicalLayout session={session}><section className="turnos-page turnos-patient">
     <header className="turnos-heading"><span className="turnos-badge turnos-badge-alert">SIMULACIÓN</span>
       <h1><FlaskConical aria-hidden="true" />Simular aviso del bot</h1>
-      <p>Hace lo mismo que el aviso real del bot de extracción: registra la muestra, cierra el turno y, si el volumen
-        no alcanza, avisa por mail que hay que repetir la extracción. Solo para demo y pruebas.</p></header>
-    {result && <div role="status" className={result.sample_status === 'ready_for_pickup' ? 'turnos-note' : 'turnos-resample'}>
-      {result.sample_status === 'ready_for_pickup'
-        ? <p><strong>Muestra lista para retirar.</strong> El estudio {result.code} espera al transportista.</p>
-        : <p><strong>Hay que repetir la extracción.</strong> La muestra del estudio {result.code} no alcanzó (mínimo 2 ml);
-          se le avisa por mail al paciente para que saque un turno nuevo.</p>}
+      <p>Hace lo mismo que el aviso real del bot de extracción: registra la muestra con su volumen y cierra el turno.
+        Si después la muestra no tiene la calidad necesaria, el remuestreo se pide desde Estados de Estudios.
+        Solo para demo y pruebas.</p></header>
+    {result && <div role="status" className="turnos-note">
+      <p><strong>Muestra lista para retirar.</strong> El estudio {result.code} espera al transportista.</p>
     </div>}
     {loadError ? <div role="alert" className="turnos-error"><p>{loadError}</p>
       {!off && <button type="button" onClick={() => { setLoadError(''); setReload((n) => n + 1) }}>Reintentar</button>}</div>

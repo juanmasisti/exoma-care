@@ -38,7 +38,7 @@ const centers = [
 export function tracking(stage='extraction', samples=[], status='turno_sacado') {
   return { study_id: 7, code: 'EST-000007', status, stage, requires_new_extraction: stage==='resample', samples }
 }
-// Muestra descartada: nace descartada por volumen o, con `reason`, la descarta bioinformática después.
+// Muestra descartada: sin `reason`, una muestra vieja descartada por volumen; con `reason`, remuestreo por calidad.
 export function discardedSample(reason=null) {
   const born = { from_status: null, to_status: reason ? 'ready_for_pickup' : 'discarded', reason: null, at: '2026-11-04T09:20:00-03:00' }
   const events = reason ? [born, { from_status: 'in_transit_to_sequencing_lab', to_status: 'discarded', reason, at: '2026-11-20T11:00:00-03:00' }] : [born]
@@ -123,9 +123,8 @@ beforeEach(() => {
     else if(config.url==='/demo/extraction-notice/studies') data=fake.waiting
     else if(config.url==='/demo/extraction-notice'&&config.method==='post') {
       if(fake.simulateRejected) throw failure(config,409,'Conflict','El estudio no está esperando una extracción.')
-      const ready=Number(JSON.parse(config.data).volume_ml)>=2
-      fake.waiting=[]  // como el back: el turno queda asistido y sale de la lista
-      return {data:{sample_id:1,sample_status:ready?'ready_for_pickup':'discarded',study_status:ready?'listo_para_retirar':'requiere_remuestreo'},
+      fake.waiting=[]  // como el back: el turno queda asistido y sale de la lista; toda muestra nace lista
+      return {data:{sample_id:1,sample_status:'ready_for_pickup',study_status:'listo_para_retirar'},
         status:201,statusText:'Created',headers:{},config}
     }
     // Historial (decisión 021): las pruebas del historial cargan `fake.audit`; el resto ve un historial vacío.

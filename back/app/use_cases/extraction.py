@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 from app.domain.entities.logistics import (
-    MIN_SAMPLE_VOLUME_ML, AppointmentStatus, SampleStatus, can_change_sample, initial_sample_status, study_code,
+    AppointmentStatus, SampleStatus, can_change_sample, initial_sample_status, study_code,
     study_id_from_code,
 )
 from app.domain.entities.study import BIOINFORMATICS_STATUSES, StudyStatus
@@ -18,8 +18,7 @@ logger = logging.getLogger(__name__)
 READY_FOR_PICKUP = StudyStatus.READY_FOR_PICKUP
 REQUIRES_RESAMPLE = StudyStatus.RESAMPLE_REQUIRED
 # Estado del estudio que deja una muestra recién creada, según el estado con el que nace.
-STUDY_STATUS_FOR_NEW_SAMPLE = {SampleStatus.READY_FOR_PICKUP: READY_FOR_PICKUP,
-                               SampleStatus.DISCARDED: REQUIRES_RESAMPLE}
+STUDY_STATUS_FOR_NEW_SAMPLE = {SampleStatus.READY_FOR_PICKUP: READY_FOR_PICKUP}
 
 
 # Etapa del seguimiento según dónde está la muestra vigente. received e in_sample_set son la
@@ -97,7 +96,7 @@ class ExtractionService:
             status = initial_sample_status(volume_ml)
             try:
                 sample_id = self.samples.add_sample(study_id, appointment_id, notice_id, volume_ml, status.value,
-                                                    is_current=status is SampleStatus.READY_FOR_PICKUP)
+                                                    is_current=True)
             except CurrentSampleExists:
                 raise Conflict("El estudio ya tiene una muestra vigente.") from None
             self.samples.add_event(sample_id, None, status.value, taken_at)
@@ -106,18 +105,22 @@ class ExtractionService:
         except Exception:
             self.samples.rollback()
             raise
-        if status is SampleStatus.DISCARDED:
-            self._notify(study_id, sample_id, f"Volumen insuficiente: {volume_ml} ml (mínimo {MIN_SAMPLE_VOLUME_ML} ml).")
         return self._result(sample_id, status), True
 
     def solicitar_remuestreo(self, study_id: int, motivo: str, now: datetime, actor_id: int | None = None) -> None:
-        """Para bioinformática (Camila) cuando el ADN es insuficiente. Mismo estudio; no toca pagos."""
+        """El administrativo informa que la muestra vigente no tiene calidad suficiente.
+
+        Mismo estudio y sin volver a pagar: el estudio vuelve a requiere_remuestreo y el paciente saca un
+        turno nuevo. Un estudio con resultado disponible ya no se remuestrea.
+        """
         motivo = motivo.strip()
         if not motivo or len(motivo) > 500:
             raise ValueError("El motivo es obligatorio y tiene hasta 500 caracteres.")
         sample = self.samples.current_sample(study_id)
         if sample is None:
             raise NotFound("El estudio no existe o no tiene una muestra vigente.")
+        if self.samples.study_status(study_id) == RESULT_AVAILABLE_STATUS:
+            raise Conflict("El estudio ya tiene el resultado disponible: no se puede remuestrear.")
         current = SampleStatus(sample["status"])
         if not can_change_sample(current, SampleStatus.DISCARDED):
             raise Conflict(f"No se puede remuestrear una muestra en estado {current.value}.")
