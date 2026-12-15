@@ -260,9 +260,9 @@ def test_initial_study_with_unknown_pathology_saves_nothing(client):
 
 def test_initial_study_apigen_failure_saves_nothing(client):
     http, engine = client
-    async def down():
+    async def down(grupo_id):
         raise ExternalServiceError("Apigen", "Apigen no responde.", 503)
-    http.genes.listar_patologias = down
+    http.genes.listar_patologias_grupo = down
     response = http.post("/api/patients", json={**payload(), "initial_study": initial_study()}, headers=login(http))
     assert response.status_code == 503
     assert counts(engine) == (0, 0, 0)

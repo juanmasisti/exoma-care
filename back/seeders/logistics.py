@@ -119,6 +119,9 @@ class DemoGeneCatalog:
     async def listar_patologias(self):
         return [{"codigo": "fabry", "nombre": "Enfermedad de Fabry", "genes": ["GLA"]}]
 
+    async def listar_patologias_grupo(self, grupo_id):
+        return await self.listar_patologias()
+
     async def buscar_genes(self, prefijo, limit=20):
         return []
 
