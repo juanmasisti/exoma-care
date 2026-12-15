@@ -19,6 +19,7 @@ class ApigenClient:
         api_key: str,
         *,
         base_url: str,
+        group_id: str | None = None,
         timeout: float = 5.0,
         transport: httpx.AsyncBaseTransport | None = None,
         list_cache: TTLListCache | None = None,
@@ -27,6 +28,7 @@ class ApigenClient:
             raise ValueError("base_url de Apigen no puede estar vacía.")
         self._api_key = api_key
         self._base_url = base_url.rstrip("/")
+        self._group_id = group_id
         self._timeout = timeout
         self._transport = transport
         self._list_cache = list_cache if list_cache is not None else apigen_list_cache
@@ -115,7 +117,11 @@ class ApigenClient:
         return await self._request(
             "POST",
             "/rpc/resultado_diagnostico",
-            json={"p_patologia": patologia, "p_variantes": variantes},
+            json={
+                "p_patologia": patologia,
+                "p_variantes": variantes,
+                **self._group_params(),
+            },
         )
 
     async def hallazgos_secundarios(
@@ -129,6 +135,7 @@ class ApigenClient:
             json={
                 "p_variantes": variantes,
                 "p_excluir_patologias": excluir_patologias,
+                **self._group_params(),
             },
         )
 
@@ -138,7 +145,11 @@ class ApigenClient:
         return await self._request(
             "POST",
             "/rpc/resultado_diagnostico",
-            json={"p_patologia": patologia, "p_variantes": variantes},
+            json={
+                "p_patologia": patologia,
+                "p_variantes": variantes,
+                **self._group_params(),
+            },
         )
 
     async def consultar_hallazgos(
@@ -152,11 +163,14 @@ class ApigenClient:
             json={
                 "p_variantes": variantes,
                 "p_excluir_patologias": excluir_patologias,
+                **self._group_params(),
             },
         )
 
     async def listar_patologias(self) -> list[dict[str, Any]]:
-        payload = await self._request("POST", "/rpc/listar_patologias", json={})
+        payload = await self._request(
+            "POST", "/rpc/listar_patologias", json=self._group_params()
+        )
         if not isinstance(payload, list) or not all(
             isinstance(item, dict)
             and isinstance(item.get("codigo"), str)
@@ -170,7 +184,9 @@ class ApigenClient:
 
     async def genes_por_patologia(self, codigo: str) -> list[str]:
         payload = await self._request(
-            "POST", "/rpc/genes_por_patologia", json={"p_patologia": codigo}
+            "POST",
+            "/rpc/genes_por_patologia",
+            json={"p_patologia": codigo, **self._group_params()},
         )
         if not isinstance(payload, list) or not all(
             isinstance(gene, str) and gene.strip() for gene in payload
@@ -266,6 +282,9 @@ class ApigenClient:
             raise ExternalServiceError(
                 "Apigen", "Apigen devolvió una respuesta JSON inválida.", 502
             ) from exc
+
+    def _group_params(self) -> dict[str, str]:
+        return {"p_grupo_id": self._group_id} if self._group_id else {}
 
     def _variant_cache_key(self, params: dict[str, str]) -> str:
         key_fingerprint = hashlib.sha256(self._api_key.encode("utf-8")).hexdigest()

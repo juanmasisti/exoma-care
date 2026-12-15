@@ -10,6 +10,7 @@ from app.api.dependencies import get_enviar_notificacion_use_case
 from app.config import (
     get_apigen_api_key,
     get_apigen_base_url,
+    get_settings,
 )
 from app.domain.entities.roles import UserRole
 from app.domain.entities.study import StudyStatus
@@ -54,6 +55,7 @@ def get_analysis_use_case(
         ApigenClient(
             get_apigen_api_key(),
             base_url=get_apigen_base_url(),
+            group_id=get_settings().apigen_group_id,
         ),
         notifications,
     )

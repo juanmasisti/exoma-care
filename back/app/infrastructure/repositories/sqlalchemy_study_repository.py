@@ -4,6 +4,7 @@ from typing import Any
 from sqlalchemy import String, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from app.domain.entities.logistics import is_urgent_pompe, pompe_reference_date
 from app.domain.entities.study import BIOINFORMATICS_STATUSES, StudyStatus
 from app.infrastructure.database.models import Paciente, Usuario
 from app.infrastructure.database.patient_clinical_models import PatientClinicalRevision
@@ -155,7 +156,15 @@ class SQLAlchemyStudyRepository:
             .where(StudyModel.status.in_(BIOINFORMATICS_STATUSES))
             .order_by(StudyModel.created_at, StudyModel.id)
         )
-        return [self._study_summary(study) for study in studies]
+        summaries = [self._study_summary(study) for study in studies]
+        return sorted(
+            summaries,
+            key=lambda study: (
+                not study["pompe_urgent"],
+                study["created_at"],
+                study["id"],
+            ),
+        )
 
     def bioinformatics_study(self, study_id: int) -> dict[str, Any] | None:
         study = self.session.get(StudyModel, study_id)
@@ -285,6 +294,10 @@ class SQLAlchemyStudyRepository:
                     else None
                 ),
             }
+        birth_date = patient_details.get("fecha_nacimiento")
+        if isinstance(birth_date, str):
+            birth_date = date.fromisoformat(birth_date)
+        requested_pathologies = self.pathologies_for_study(study.id)
         results = self._results_list(study)
         stored = study.result_json if isinstance(study.result_json, dict) else {}
         patient_name = " ".join(
@@ -305,6 +318,14 @@ class SQLAlchemyStudyRepository:
             "original_study_id": study.original_study_id,
             "genes": self.genes_for_study(study.id),
             "pathologies": self.pathologies_for_study(study.id),
+            "pompe_urgent": bool(
+                birth_date
+                and is_urgent_pompe(
+                    [item["code"] for item in requested_pathologies],
+                    birth_date,
+                    pompe_reference_date(study.created_at),
+                )
+            ),
             "include_secondary_findings": bool(study.include_secondary_findings),
             "variantes_detectadas": study.variantes_detectadas,
             "resultado_diagnostico": study.resultado_diagnostico,

@@ -16,6 +16,7 @@ from app.domain.entities.roles import UserRole
 from app.domain.entities.study import StudyStatus
 from app.domain.entities.study_request import GeneRef, PathologyRef, StudyRequest
 from app.domain.entities.user import AuthenticatedUser
+from app.config import get_settings
 from app.domain.interfaces.gene_catalog import GeneCatalogGateway
 from app.domain.interfaces.study_notifier import StudyNotifier
 from app.domain.interfaces.study_request_repository import StudyRequestRepository
@@ -68,7 +69,9 @@ class StudyRequestService:
                 "name": item.get("nombre") or item["codigo"],
                 "genes": list(combine_genes(item["genes"])) if item["genes"] else [],
             }
-            for item in await self._genes.listar_patologias()
+            for item in await self._genes.listar_patologias_grupo(
+                get_settings().apigen_group_id
+            )
         ]
 
     async def buscar_genes(self, prefijo: str) -> list[str]:
@@ -136,7 +139,13 @@ class StudyRequestService:
     ) -> tuple[list[PathologyRef], tuple[GeneRef, ...], dict[str, list[str]]]:
         catalog = {
             item["codigo"].strip().upper(): item
-            for item in (await self._genes.listar_patologias() if codes else [])
+            for item in (
+                await self._genes.listar_patologias_grupo(
+                    get_settings().apigen_group_id
+                )
+                if codes
+                else []
+            )
         }
         pathologies: list[PathologyRef] = []
         gene_groups: list[list[str]] = []

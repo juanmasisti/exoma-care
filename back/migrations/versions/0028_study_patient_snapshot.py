@@ -8,11 +8,14 @@ branch_labels = depends_on = None
 
 
 def upgrade():
-    op.add_column(
-        "studies",
-        sa.Column("patient_snapshot", sa.JSON(), nullable=True),
-    )
+    columns = {column["name"] for column in sa.inspect(op.get_bind()).get_columns("studies")}
+    if "patient_snapshot" not in columns:
+        op.add_column(
+            "studies",
+            sa.Column("patient_snapshot", sa.JSON(), nullable=True),
+        )
 
 
 def downgrade():
-    op.drop_column("studies", "patient_snapshot")
+    # Keep stored clinical snapshots; dropping this column would irreversibly erase them.
+    pass

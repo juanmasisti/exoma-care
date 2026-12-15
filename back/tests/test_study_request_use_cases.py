@@ -16,6 +16,7 @@ from study_request_fakes import (
 from app.domain.entities.roles import UserRole
 from app.domain.entities.study import StudyStatus
 from app.domain.entities.user import AuthenticatedUser
+from app.config import get_settings
 from app.infrastructure.external_services.errors import ExternalServiceError
 from app.use_cases.coupons import CouponService
 from app.use_cases.study_payments import StudyPaymentService
@@ -114,6 +115,7 @@ def test_catalogo_lists_pathologies_with_genes(w):
     fabry = next(item for item in catalog if item["code"] == "FABRY")
     assert fabry["genes"] == ["GLA"]
     assert next(item for item in catalog if item["code"] == "VACIA")["genes"] == []
+    assert w.genes.catalog_groups == [get_settings().apigen_group_id]
 
 
 def test_create_with_several_pathologies_merges_genes_without_duplicates(w):
@@ -864,6 +866,7 @@ def test_preparar_estudio_validates_against_apigen_without_writing(w):
     assert pathology_genes == {"FABRY": ["GLA", "EXTRA1"]}
     assert [p.code for p in pathologies] == ["FABRY"]
     assert [(g.symbol, g.origin) for g in genes] == [("GLA", "catalogo"), ("EXTRA1", "manual")]
+    assert w.genes.catalog_groups == [get_settings().apigen_group_id]
     assert w.repo.list_studies() == []
     with pytest.raises(ValueError):
         asyncio.run(w.requests.preparar_estudio(["NOPE"], []))

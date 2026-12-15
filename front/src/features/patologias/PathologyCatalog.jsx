@@ -50,7 +50,9 @@ export default function PathologyCatalog({ session }) {
         .sort((a, b) => a.name.localeCompare(b.name, 'es')))
       choose(result)
       setSearch('')
-      setNotice('Patología guardada correctamente.')
+      setNotice(result.apigen_code
+        ? 'Patología y criterios locales guardados correctamente.'
+        : 'Definición clínica guardada localmente. Para usarla en solicitudes, creá su identidad genética en Apigen y asociá el código en este panel.')
     } catch (failure) { setError(errorMessage(failure)) }
     finally { setBusy(false) }
   }

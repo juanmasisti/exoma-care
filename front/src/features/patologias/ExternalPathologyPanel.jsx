@@ -32,7 +32,7 @@ export default function ExternalPathologyPanel({ pathology, onLinked, onCriteria
   }
   return <section className="catalog-card catalog-external" aria-label="Identidad genética externa">
     <fieldset disabled={disabled} className="catalog-fieldset"><h2>Identidad genética externa</h2>
-    <p>Asociá códigos externos a los criterios clínicos guardados. La asociación conserva el nombre, los síntomas y las revisiones históricas locales.</p>
+    <p>Para que una patología nueva aparezca en las solicitudes y precargue sus genes, primero guardá sus criterios locales, creá su identidad genética en Apigen y asociá ambas aquí. La asociación conserva el nombre, los síntomas y las revisiones históricas locales.</p>
     <button type="button" className="catalog-secondary" disabled={disabled || busy} onClick={() => action(load)}>Consultar catálogos externos</button>
     {error && <p role="alert" className="catalog-error">{error}</p>}
     {notice && <p role="status" className="catalog-success">{notice}</p>}

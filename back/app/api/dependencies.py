@@ -10,6 +10,7 @@ from app.config import (
     get_apigen_base_url,
     get_cdss_api_key,
     get_cdss_base_url,
+    get_settings,
     get_notification_api_key,
     get_notifications_base_url,
 )
@@ -58,6 +59,7 @@ def get_apigen_client() -> ApigenClient:
     return ApigenClient(
         api_key=get_apigen_api_key(),
         base_url=get_apigen_base_url(),
+        group_id=get_settings().apigen_group_id,
     )
 
 

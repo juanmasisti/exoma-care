@@ -1,9 +1,14 @@
 """Armado automático de sample sets (EC-17) y Pompe urgente (EC-19)."""
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import datetime
 
-from app.domain.entities.logistics import TIMEZONE, SampleStatus, is_urgent_pompe, sample_set_must_close
+from app.domain.entities.logistics import (
+    SampleStatus,
+    is_urgent_pompe,
+    pompe_reference_date,
+    sample_set_must_close,
+)
 from app.domain.interfaces.sample_repository import SampleRepository
 from app.domain.interfaces.sample_set_hooks import SampleSetClosedHandler
 from app.domain.interfaces.sample_set_repository import (
@@ -12,18 +17,6 @@ from app.domain.interfaces.sample_set_repository import (
 
 # Choques seguidos (lote abierto o cerrado por otro pedido) antes de rendirse y deshacer la llegada.
 MAX_ATTEMPTS = 5
-
-
-def pompe_reference_date(study_created_at: datetime) -> date:
-    """Fecha en la que se mide si el paciente es menor de 4 meses: el alta del estudio.
-
-    Decisión abierta 5 del dominio: propuesta pendiente de confirmar con el profesor (decisión 018).
-    Si elige otra fecha (extracción o cierre del lote), se cambia solo acá.
-    """
-    # SQLite devuelve la fecha sin zona: se guardó en UTC.
-    if study_created_at.tzinfo is None:
-        study_created_at = study_created_at.replace(tzinfo=UTC)
-    return study_created_at.astimezone(TIMEZONE).date()
 
 
 class SampleSetService:

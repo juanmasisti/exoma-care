@@ -4,7 +4,7 @@ from typing import Any, Protocol
 
 
 class GeneCatalogGateway(Protocol):
-    async def listar_patologias(self) -> list[dict[str, Any]]:
+    async def listar_patologias_grupo(self, grupo_id: str) -> list[dict[str, Any]]:
         """Patologías disponibles: codigo, nombre, herencia y genes."""
         ...
 

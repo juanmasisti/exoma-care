@@ -1,7 +1,7 @@
 """Reglas puras de logística: días hábiles, feriados, horarios y estados de turnos, muestras, recorridos y lotes."""
 import calendar
 import re
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 from zoneinfo import ZoneInfo
@@ -204,6 +204,13 @@ def sample_set_must_close(count: int, has_urgent_pompe: bool) -> bool:
     con el profesor (decisión abierta 6 del dominio).
     """
     return count >= SAMPLE_SET_SIZE or has_urgent_pompe
+
+
+def pompe_reference_date(study_created_at: datetime) -> date:
+    """Use the study's creation date in Argentina to evaluate urgent Pompe cases."""
+    if study_created_at.tzinfo is None:
+        study_created_at = study_created_at.replace(tzinfo=timezone.utc)
+    return study_created_at.astimezone(TIMEZONE).date()
 
 
 # Código de la patología en el catálogo (Apigen), no su nombre. El catálogo DEMO usa minúsculas.

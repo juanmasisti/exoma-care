@@ -281,6 +281,43 @@ def test_ids_are_never_reused_after_deleting_the_last_row(tmp_path, monkeypatch)
         assert connection.scalar(text("SELECT count(*) FROM users")) == 1
 
 
+def test_patient_snapshot_migration_is_safe_when_column_already_exists(tmp_path, monkeypatch):
+    database = tmp_path / "patient-snapshot-existing.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{database}")
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    command.upgrade(config, "0027")
+    engine = create_engine(f"sqlite:///{database}")
+    with engine.begin() as connection:
+        connection.execute(
+            text("ALTER TABLE studies ADD COLUMN patient_snapshot JSON")
+        )
+        connection.execute(
+            text("INSERT INTO users "
+                 "(id, username, role, first_name, last_name, phone, email, password_hash) "
+                 "VALUES (1, 'demo', 'medical_manager', 'Demo', 'Prueba', '000', "
+                 "'demo@example.test', 'x')")
+        )
+        connection.execute(
+            text("INSERT INTO patients (id, dni, nombre, apellido) "
+                 "VALUES (1, '45000001', 'Demo', 'Prueba')")
+        )
+        connection.execute(
+            text("INSERT INTO studies (id, patient_id, status, patient_snapshot, created_at) "
+                 "VALUES (1, 1, 'creado', '{\"clinical_summary\":\"Conservar\"}', "
+                 "'2026-12-14 12:00:00')")
+        )
+
+    command.upgrade(config, "head")
+
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0028"
+        assert connection.scalar(
+            text("SELECT patient_snapshot FROM studies WHERE id = 1")
+        ) == '{"clinical_summary":"Conservar"}'
+        assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
+    engine.dispose()
+
+
 def test_tables_created_from_models_do_not_reuse_ids():
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
