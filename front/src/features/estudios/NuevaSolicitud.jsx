@@ -105,8 +105,8 @@ export default function NuevaSolicitud({ session }) {
     setSubmitting(true); setError('')
     try {
       const created = reanalysis
-        ? await requestReanalysis(studyId, { pathology_codes: codes, additional_genes: extras, include_secondary_findings: secondary })
-        : await createStudyRequest({ patient_id: patient.id, pathology_codes: codes, additional_genes: extras, include_secondary_findings: secondary })
+        ? await requestReanalysis(studyId, { pathology_codes: codes, additional_genes: extraGenes, include_secondary_findings: secondary })
+        : await createStudyRequest({ patient_id: patient.id, pathology_codes: codes, additional_genes: extraGenes, include_secondary_findings: secondary })
       navigate(`/estudios/${created.id}`)
     } catch (failure) {
       setError(errorMessage(failure)); setSubmitting(false)
@@ -162,7 +162,12 @@ export default function NuevaSolicitud({ session }) {
           {skippedGenes.length > 0 && <p className="est-help">No se incluyen porque ya se analizaron: {skippedGenes.join(', ')}.</p>}
           {totalGenes === 0 ? <p className="est-help">{reanalysis ? 'Elegí una patología o agregá al menos un gen que no se haya analizado.' : 'Elegí al menos una patología con genes asociados.'}</p>
             : <ul className="est-chips" aria-label="Genes seleccionados">
-              {catalogGenes.map((gene) => <li key={gene} className="est-chip est-chip-catalog"><Dna size={12} aria-hidden="true" />{gene}</li>)}
+              {catalogGenes.map((gene) => <li key={gene} className="est-chip est-chip-catalog"><Dna size={12} aria-hidden="true" />{gene}
+                {extraGenes.includes(gene) && <>
+                  <small>Compartido entre patologías</small>
+                  <button type="button" aria-label={`Quitar ${gene} como gen compartido`} onClick={() => setExtraGenes((current) => current.filter((item) => item !== gene))}><X size={13} aria-hidden="true" /></button>
+                </>}
+              </li>)}
               {extras.map((gene) => <li key={gene} className="est-chip">{gene}<button type="button" aria-label={`Quitar ${gene}`} onClick={() => setExtraGenes((current) => current.filter((item) => item !== gene))}><X size={13} aria-hidden="true" /></button></li>)}
             </ul>}
           <h3>Agregar genes adicionales</h3>
@@ -173,7 +178,7 @@ export default function NuevaSolicitud({ session }) {
           </div>
           {geneNotice && <p className="est-help" role="alert" style={{ color: '#9f1239' }}>{geneNotice}</p>}
           {suggestions.length > 0 && <ul className="est-suggestions" aria-label="Sugerencias de genes">{suggestions.map((symbol) => <li key={symbol}><button type="button" disabled={analyzed.has(symbol)} title={analyzed.has(symbol) ? 'Ya analizado en este exoma' : undefined} onClick={() => addGene(symbol)}>{symbol}</button></li>)}</ul>}
-          <p className="est-help">El gen se valida contra Apigen al crear la solicitud; un mismo gen no se repite aunque pertenezca a varias patologías.</p>
+          <p className="est-help">El gen se valida contra Apigen al crear la solicitud; los genes agregados manualmente se aplican a todas las patologías.</p>
           <label className={`est-option ${secondary ? 'est-selected' : ''}`} style={{ marginTop: 16 }}>
             <input type="checkbox" checked={secondary} onChange={(event) => setSecondary(event.target.checked)} />
             <span><strong>Incluir búsqueda de hallazgos secundarios</strong><small>No modifica el precio del presupuesto.</small></span>

@@ -31,6 +31,13 @@ def render_study_result_pdf(study: dict) -> bytes:
         if result.get("codigo_patologia"):
             pdf.cell(0, 8, f"Codigo de patologia: {_latin1(result['codigo_patologia'])}", ln=1)
 
+        if result.get("observaciones"):
+            pdf.ln(2)
+            pdf.set_font("Helvetica", "B", 12)
+            pdf.cell(0, 8, "Observaciones", ln=1)
+            pdf.set_font("Helvetica", "", 10)
+            pdf.multi_cell(0, 7, _latin1(result["observaciones"]))
+
         pdf.ln(2)
         pdf.set_font("Helvetica", "B", 12)
         pdf.cell(0, 8, "Variantes detectadas", ln=1)

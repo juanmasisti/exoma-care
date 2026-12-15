@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Any
 
-from sqlalchemy import String, or_, select, update
+from sqlalchemy import String, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.domain.entities.study import BIOINFORMATICS_STATUSES, StudyStatus
@@ -178,7 +178,23 @@ class SQLAlchemyStudyRepository:
             .where(StudyPathologyModel.study_id == study_id)
             .order_by(StudyPathologyModel.id)
         ).all()
-        return [{"code": row.code, "name": row.name} for row in rows]
+        return [
+            {"code": row.code, "name": row.name, "genes": row.genes}
+            for row in rows
+        ]
+
+    def genes_for_pathology(self, study_id: int, code: str) -> list[str]:
+        pathology = self.session.scalar(
+            select(StudyPathologyModel).where(
+                StudyPathologyModel.study_id == study_id,
+                func.lower(StudyPathologyModel.code) == code.strip().lower(),
+            )
+        )
+        if pathology is None:
+            return []
+        if pathology.genes is None:
+            return self.genes_for_study(study_id)
+        return list(pathology.genes)
 
     def list_study_history(self, query: str = "") -> list[dict[str, Any]]:
         statement = (
@@ -217,30 +233,32 @@ class SQLAlchemyStudyRepository:
             "fecha_reevaluacion": (
                 study.fecha_reevaluacion.isoformat() if study.fecha_reevaluacion else None
             ),
+            "observaciones": stored.get("observaciones"),
         }]
 
     def _study_summary(self, study: StudyModel) -> dict[str, Any]:
         patient = self.session.get(Paciente, study.patient_id)
         if patient is None:
             raise RuntimeError(f"El estudio {study.id} referencia un paciente inexistente.")
-        revision = self.session.scalar(
-            select(PatientClinicalRevision)
-            .where(PatientClinicalRevision.patient_id == patient.id)
-            .order_by(PatientClinicalRevision.version.desc())
-            .limit(1)
-        )
-        physician = (
-            self.session.get(Usuario, patient.created_by_physician_id)
-            if patient.created_by_physician_id is not None
-            else None
-        )
-        snapshot = revision.snapshot if revision is not None else {}
-        return {
-            "id": study.id,
-            "patient_id": study.patient_id,
-            "patient_name": f"{patient.nombre} {patient.apellido}".strip(),
-            "patient_dni": patient.dni,
-            "patient": {
+        patient_snapshot = study.patient_snapshot
+        if isinstance(patient_snapshot, dict):
+            patient_details = dict(patient_snapshot)
+        else:
+            revision = self.session.scalar(
+                select(PatientClinicalRevision)
+                .where(PatientClinicalRevision.patient_id == patient.id)
+                .order_by(PatientClinicalRevision.version.desc())
+                .limit(1)
+            )
+            physician = (
+                self.session.get(
+                    Usuario,
+                    study.physician_id or patient.created_by_physician_id,
+                )
+                if study.physician_id is not None or patient.created_by_physician_id is not None
+                else None
+            )
+            patient_details = {
                 "id": patient.id,
                 "nombre": patient.nombre,
                 "apellido": patient.apellido,
@@ -253,7 +271,7 @@ class SQLAlchemyStudyRepository:
                 "family_history": patient.family_history,
                 "created_at": patient.created_at,
                 "updated_at": patient.updated_at,
-                "clinical_revision": snapshot,
+                "clinical_revision": revision.snapshot if revision is not None else {},
                 "physician": (
                     {
                         "id": physician.id,
@@ -266,7 +284,19 @@ class SQLAlchemyStudyRepository:
                     if physician is not None
                     else None
                 ),
-            },
+            }
+        results = self._results_list(study)
+        stored = study.result_json if isinstance(study.result_json, dict) else {}
+        patient_name = " ".join(
+            value for value in (patient_details.get("nombre"), patient_details.get("apellido"))
+            if value
+        )
+        return {
+            "id": study.id,
+            "patient_id": study.patient_id,
+            "patient_name": patient_name,
+            "patient_dni": patient_details.get("dni"),
+            "patient": patient_details,
             "status": study.status,
             "analyst_id": study.analyst_id,
             "created_at": study.created_at,
@@ -275,11 +305,14 @@ class SQLAlchemyStudyRepository:
             "original_study_id": study.original_study_id,
             "genes": self.genes_for_study(study.id),
             "pathologies": self.pathologies_for_study(study.id),
-            "results": self._results_list(study),
+            "include_secondary_findings": bool(study.include_secondary_findings),
             "variantes_detectadas": study.variantes_detectadas,
             "resultado_diagnostico": study.resultado_diagnostico,
             "hallazgos_secundarios": study.hallazgos_secundarios,
             "fecha_reevaluacion": study.fecha_reevaluacion,
+            "results": results,
+            "observaciones": results[0].get("observaciones") if results else None,
+            "analysis_progress": stored.get("analysis_progress") or {},
         }
 
     def start_analysis(self, study_id: int, analyst_id: int) -> bool:
@@ -294,6 +327,7 @@ class SQLAlchemyStudyRepository:
         hallazgos_secundarios: list[dict[str, Any]],
         fecha_reevaluacion: date | None,
         codigo_patologia: str,
+        observaciones: str | None = None,
     ) -> bool:
         result_json = {
             "variantes_detectadas": variantes_detectadas,
@@ -302,6 +336,7 @@ class SQLAlchemyStudyRepository:
             "fecha_reevaluacion": (
                 fecha_reevaluacion.isoformat() if fecha_reevaluacion else None
             ),
+            "observaciones": observaciones,
         }
         result = self.session.execute(
             update(StudyModel)
@@ -334,6 +369,7 @@ class SQLAlchemyStudyRepository:
         fecha_reevaluacion: date | None,
         codigo_patologia: str,
         complete: bool,
+        observaciones: str | None = None,
     ) -> bool:
         study = self.session.get(StudyModel, study_id)
         if study is None:
@@ -347,6 +383,7 @@ class SQLAlchemyStudyRepository:
             "fecha_reevaluacion": (
                 fecha_reevaluacion.isoformat() if fecha_reevaluacion else None
             ),
+            "observaciones": observaciones,
         }
         normalized = codigo_patologia.strip().casefold()
         results = [
@@ -382,8 +419,73 @@ class SQLAlchemyStudyRepository:
                 hallazgos_secundarios=legacy.get("hallazgos_secundarios") or [],
                 fecha_reevaluacion=legacy_fecha,
                 codigo_patologia=legacy.get("codigo_patologia"),
-                result_json={"results": results},
+                result_json={
+                    "results": results,
+                    "analysis_progress": {
+                        key: value
+                        for key, value in (
+                            study.result_json.get("analysis_progress", {}).items()
+                            if isinstance(study.result_json, dict)
+                            and isinstance(study.result_json.get("analysis_progress"), dict)
+                            else []
+                        )
+                        if key != normalized
+                    },
+                },
             )
         )
         self.session.commit()
+        self.session.expire(study)
+        return result.rowcount == 1
+
+    def save_pathology_gene_progress(
+        self,
+        study_id: int,
+        analyst_id: int,
+        codigo_patologia: str,
+        gen: str,
+        variantes_detectadas: list[dict[str, Any]],
+        observaciones: str | None = None,
+    ) -> bool:
+        study = self.session.get(StudyModel, study_id)
+        if study is None:
+            return False
+        current = study.result_json if isinstance(study.result_json, dict) else {}
+        progress = current.get("analysis_progress")
+        progress = dict(progress) if isinstance(progress, dict) else {}
+        pathology_key = codigo_patologia.strip().casefold()
+        pathology_progress = progress.get(pathology_key)
+        pathology_progress = (
+            dict(pathology_progress) if isinstance(pathology_progress, dict) else {}
+        )
+        completed_genes = list(pathology_progress.get("genes_completed") or [])
+        if any(str(item).casefold() == gen.casefold() for item in completed_genes):
+            return False
+        variants_by_gene = pathology_progress.get("variants_by_gene")
+        variants_by_gene = (
+            dict(variants_by_gene) if isinstance(variants_by_gene, dict) else {}
+        )
+        variants_by_gene[gen] = variantes_detectadas
+        completed_genes.append(gen)
+        pathology_progress.update(
+            {
+                "codigo_patologia": codigo_patologia,
+                "genes_completed": completed_genes,
+                "variants_by_gene": variants_by_gene,
+                "observaciones": observaciones or pathology_progress.get("observaciones"),
+            }
+        )
+        progress[pathology_key] = pathology_progress
+        updated = {**current, "analysis_progress": progress}
+        result = self.session.execute(
+            update(StudyModel)
+            .where(
+                StudyModel.id == study_id,
+                StudyModel.status == StudyStatus.UNDER_ANALYSIS,
+                StudyModel.analyst_id == analyst_id,
+            )
+            .values(result_json=updated)
+        )
+        self.session.commit()
+        self.session.expire(study)
         return result.rowcount == 1

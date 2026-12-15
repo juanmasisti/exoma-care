@@ -57,6 +57,7 @@ class StudyRequestRepository(Protocol):
         include_secondary_findings: bool,
         pathologies: Sequence[PathologyRef],
         genes: Sequence[GeneRef],
+        pathology_genes: dict[str, Sequence[str]] | None = None,
         original_study_id: int | None = None,
     ) -> StudyRequest: ...
     def get_study(self, study_id: int) -> StudyRequest | None: ...

@@ -123,6 +123,23 @@ def test_create_with_several_pathologies_merges_genes_without_duplicates(w):
     assert {gene["origin"] for gene in study["genes"]} == {"catalogo"}
     assert study["status"] == "creado"
     assert study["estimated_budget"]["total_cents"] == 50000
+    assert w.repo.s["pathology_genes"][study["id"]] == {
+        "TEST-A": ("GENA1", "GENA2", "SHARED1"),
+        "TEST-B": ("GENB1", "SHARED1"),
+    }
+
+
+def test_manual_genes_are_shared_across_requested_pathologies(w):
+    study = w.study(codes=("TEST-A", "TEST-B"), extra=("EXTRA1",))
+    assert w.repo.s["pathology_genes"][study["id"]]["TEST-A"][-1] == "EXTRA1"
+    assert w.repo.s["pathology_genes"][study["id"]]["TEST-B"][-1] == "EXTRA1"
+
+
+def test_manually_adding_a_catalog_gene_makes_it_shared(w):
+    study = w.study(codes=("TEST-A", "TEST-B"), extra=("GENA1",))
+    mappings = w.repo.s["pathology_genes"][study["id"]]
+    assert "GENA1" in mappings["TEST-A"]
+    assert "GENA1" in mappings["TEST-B"]
 
 
 def test_create_normalizes_and_dedupes_pathology_codes(w):

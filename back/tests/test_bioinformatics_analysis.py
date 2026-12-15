@@ -10,7 +10,11 @@ from app.domain.entities.roles import UserRole
 from app.infrastructure.database.models import Paciente, Usuario
 from app.infrastructure.database.session import Base
 from app.infrastructure.database.catalog_models import PathologyModel, SymptomModel
-from app.infrastructure.database.study_models import StudyGeneModel, StudyModel
+from app.infrastructure.database.study_models import (
+    StudyGeneModel,
+    StudyModel,
+    StudyPathologyModel,
+)
 from app.infrastructure.external_services.apigen_client import ApigenClient
 from app.infrastructure.external_services.errors import ExternalServiceError
 from app.infrastructure.external_services.notification_client import NotificationClient
@@ -92,6 +96,7 @@ def test_repository_lists_studies_and_persists_bioinformatics_result(factory):
             [{"gen": "ACMG1"}],
             date(2027, 11, 14),
             "BRCA1",
+            "Observación de prueba.",
         )
 
     with factory() as session:
@@ -102,6 +107,79 @@ def test_repository_lists_studies_and_persists_bioinformatics_result(factory):
         assert study.variantes_detectadas[0]["gen"] == "BRCA1"
         assert study.hallazgos_secundarios == [{"gen": "ACMG1"}]
         assert study.codigo_patologia == "BRCA1"
+        assert repository.bioinformatics_study(study_id)["results"][0]["observaciones"] == "Observación de prueba."
+
+
+def test_repository_saves_observations_per_pathology(factory):
+    study_id, analyst_id = create_study(factory, status="en_analisis")
+    with factory.begin() as session:
+        study = session.get(StudyModel, study_id)
+        study.analyst_id = analyst_id
+        session.add(StudyPathologyModel(
+            study_id=study_id,
+            code="POMPE",
+            name="Enfermedad de Pompe",
+            genes=["GAA"],
+        ))
+
+    with factory() as session:
+        repository = SQLAlchemyStudyRepository(session)
+        assert repository.save_pathology_result(
+            study_id,
+            analyst_id,
+            [{"gen": "GAA", "hgvs_c": "c.1A>G", "clasificacion": "patogenica"}],
+            "positivo",
+            [],
+            None,
+            "POMPE",
+            True,
+            "Observación específica de Pompe.",
+        )
+        result = repository.bioinformatics_study(study_id)
+        assert result["results"][0]["observaciones"] == "Observación específica de Pompe."
+        assert result["pathologies"][0]["genes"] == ["GAA"]
+        assert repository.genes_for_pathology(study_id, "POMPE") == ["GAA"]
+
+
+def test_repository_persists_gene_progress_until_pathology_is_completed(factory):
+    study_id, analyst_id = create_study(factory, status="en_analisis")
+    with factory.begin() as session:
+        study = session.get(StudyModel, study_id)
+        study.analyst_id = analyst_id
+        session.add(StudyPathologyModel(
+            study_id=study_id,
+            code="POMPE",
+            name="Enfermedad de Pompe",
+            genes=["GAA", "GBA"],
+        ))
+
+    variant = {"gen": "GAA", "hgvs_c": "c.1A>G", "clasificacion": "patogenica"}
+    with factory() as session:
+        repository = SQLAlchemyStudyRepository(session)
+        assert repository.save_pathology_gene_progress(
+            study_id, analyst_id, "POMPE", "GAA", [variant], "Nota de análisis"
+        )
+        partial = repository.bioinformatics_study(study_id)
+        assert partial["analysis_progress"]["pompe"]["genes_completed"] == ["GAA"]
+
+    with factory() as session:
+        repository = SQLAlchemyStudyRepository(session)
+        partial = repository.bioinformatics_study(study_id)
+        assert partial["status"] == "en_analisis"
+        assert partial["results"] == []
+        assert partial["analysis_progress"]["pompe"]["genes_completed"] == ["GAA"]
+        assert partial["analysis_progress"]["pompe"]["variants_by_gene"]["GAA"] == [variant]
+
+        assert repository.save_pathology_result(
+            study_id, analyst_id, [variant], "positivo", [], None, "POMPE", True,
+            "Nota de análisis",
+        )
+
+    with factory() as session:
+        result = SQLAlchemyStudyRepository(session).bioinformatics_study(study_id)
+        assert result["status"] == "resultado_disponible"
+        assert result["results"][0]["variantes_detectadas"] == [variant]
+        assert result["analysis_progress"] == {}
 
 
 def test_variant_search_uses_only_genes_requested_for_assigned_study(factory):
@@ -145,6 +223,33 @@ def test_variant_search_uses_only_genes_requested_for_assigned_study(factory):
     assert apigen.genes == ["GAA"]
 
 
+def test_variant_search_enforces_pathology_gene_association():
+    from app.use_cases.bioinformatics import BuscarVariantesApigenUseCase
+
+    repository = FakeStudyRepository()
+    repository.current_status = "en_analisis"
+    repository.owner = 4
+    repository.study_genes = ["GAA", "GBA"]
+    repository.pathologies = [
+        {"code": "POMPE", "genes": ["GAA"]},
+        {"code": "FABRY", "genes": ["GBA", "GAA"]},
+    ]
+
+    class CapturingApigen:
+        async def buscar_variantes(self, gen, hgvs_c, limit, offset):
+            del hgvs_c, limit, offset
+            return [{"id": 1, "hgvs_c": "c.1A>G", "clasificacion": "patogenica"}], 1
+
+    use_case = BuscarVariantesApigenUseCase(repository, CapturingApigen())
+    with pytest.raises(ValueError, match="genes solicitados"):
+        asyncio.run(
+            use_case.execute(10, 4, "GBA", codigo_patologia="POMPE")
+        )
+    assert asyncio.run(
+        use_case.execute(10, 4, "GBA", codigo_patologia="FABRY")
+    )["total"] == 1
+
+
 def test_study_repository_returns_patient_data_and_completed_study_history(factory):
     from app.infrastructure.database.patient_clinical_models import (
         PatientClinicalRevision,
@@ -153,8 +258,17 @@ def test_study_repository_returns_patient_data_and_completed_study_history(facto
     study_id, analyst_id = create_study(factory)
     with factory.begin() as session:
         patient = session.scalar(select(Paciente).where(Paciente.dni == "DEMO-1"))
-        physician = Usuario(
-            username="treating-physician-history",
+        patient_creator = Usuario(
+            username="patient-creator-history",
+            role=UserRole.TREATING_PHYSICIAN,
+            first_name="Doctora",
+            last_name="Ficha",
+            phone="000",
+            email="patient-creator@example.test",
+            password_hash="test-hash",
+        )
+        study_physician = Usuario(
+            username="study-physician-history",
             role=UserRole.TREATING_PHYSICIAN,
             first_name="Medica",
             last_name="Tratante",
@@ -162,15 +276,15 @@ def test_study_repository_returns_patient_data_and_completed_study_history(facto
             email="physician-history@example.test",
             password_hash="test-hash",
         )
-        session.add(physician)
+        session.add_all([patient_creator, study_physician])
         session.flush()
-        patient.created_by_physician_id = physician.id
+        patient.created_by_physician_id = patient_creator.id
         patient.clinical_summary = "Resumen persistido en la ficha."
         session.add(
             PatientClinicalRevision(
                 patient_id=patient.id,
                 version=patient.version,
-                changed_by_physician_id=physician.id,
+                changed_by_physician_id=patient_creator.id,
                 changed_at=datetime.now(timezone.utc),
                 snapshot={
                     "symptoms": [{"id": 1, "name": "Dato registrado"}],
@@ -179,6 +293,8 @@ def test_study_repository_returns_patient_data_and_completed_study_history(facto
             )
         )
         study = session.get(StudyModel, study_id)
+        study.patient_snapshot = None
+        study.physician_id = study_physician.id
         study.status = "resultado_disponible"
         study.analyst_id = analyst_id
         study.codigo_patologia = "CATALOG-CODE"
@@ -458,12 +574,22 @@ class FakeStudyRepository:
         self.saved = None
         self.released = False
         self.pathologies = []
+        self.include_secondary_findings = False
 
     def status(self, _study_id):
         return self.current_status
 
     def genes_for_study(self, _study_id):
-        return []
+        return list(getattr(self, "study_genes", []))
+
+    def genes_for_pathology(self, study_id, code):
+        pathology = next(
+            (item for item in self.pathologies if item["code"].casefold() == code.casefold()),
+            None,
+        )
+        if pathology is None or pathology.get("genes") is None:
+            return self.genes_for_study(study_id)
+        return list(pathology["genes"])
 
     def pathologies_for_study(self, _study_id):
         return list(self.pathologies)
@@ -522,12 +648,26 @@ class FakeStudyRepository:
         results = list(getattr(self, "results", []))
         if self.current_status == "resultado_disponible":
             result = self.saved or {}
-            return {"id": study_id, "status": self.current_status, "results": results, **result}
-        return {"id": study_id, "status": self.current_status, "results": results}
+            return {
+                "id": study_id,
+                "status": self.current_status,
+                "results": results,
+                "include_secondary_findings": self.include_secondary_findings,
+                "analysis_progress": getattr(self, "analysis_progress", {}),
+                **result,
+            }
+        return {
+            "id": study_id,
+            "status": self.current_status,
+            "results": results,
+            "include_secondary_findings": self.include_secondary_findings,
+            "analysis_progress": getattr(self, "analysis_progress", {}),
+        }
 
     def save_pathology_result(
         self, study_id, analyst_id, variantes_detectadas, resultado_diagnostico,
         hallazgos_secundarios, fecha_reevaluacion, codigo_patologia, complete,
+        observaciones=None,
     ):
         entry = {
             "codigo_patologia": codigo_patologia,
@@ -535,14 +675,41 @@ class FakeStudyRepository:
             "variantes_detectadas": variantes_detectadas,
             "hallazgos_secundarios": hallazgos_secundarios,
             "fecha_reevaluacion": fecha_reevaluacion.isoformat() if fecha_reevaluacion else None,
+            "observaciones": observaciones,
         }
         results = [r for r in getattr(self, "results", [])
                    if r["codigo_patologia"].strip().casefold() != codigo_patologia.strip().casefold()]
         results.append(entry)
         self.results = results
+        progress = getattr(self, "analysis_progress", {})
+        progress.pop(codigo_patologia.strip().casefold(), None)
+        self.analysis_progress = progress
         self.saved = {"id": study_id, **entry}
         self.owner = analyst_id
         self.current_status = "resultado_disponible" if complete else "en_analisis"
+        return True
+
+    def save_pathology_gene_progress(
+        self, study_id, analyst_id, codigo_patologia, gen,
+        variantes_detectadas, observaciones=None,
+    ):
+        progress = getattr(self, "analysis_progress", {})
+        key = codigo_patologia.strip().casefold()
+        pathology_progress = progress.setdefault(key, {
+            "codigo_patologia": codigo_patologia,
+            "genes_completed": [],
+            "variants_by_gene": {},
+            "observaciones": None,
+        })
+        if gen.casefold() in {item.casefold() for item in pathology_progress["genes_completed"]}:
+            return False
+        pathology_progress["genes_completed"].append(gen)
+        pathology_progress["variants_by_gene"][gen] = variantes_detectadas
+        if observaciones:
+            pathology_progress["observaciones"] = observaciones
+        self.analysis_progress = progress
+        self.owner = analyst_id
+        self.current_status = "en_analisis"
         return True
 
     def save_bioinformatics_result(
@@ -554,6 +721,7 @@ class FakeStudyRepository:
         hallazgos_secundarios,
         fecha_reevaluacion,
         codigo_patologia,
+        observaciones=None,
     ):
         self.current_status = "resultado_disponible"
         self.owner = analyst_id
@@ -564,6 +732,7 @@ class FakeStudyRepository:
             "hallazgos_secundarios": hallazgos_secundarios,
             "fecha_reevaluacion": fecha_reevaluacion,
             "codigo_patologia": codigo_patologia,
+            "observaciones": observaciones,
         }
         return True
 
@@ -714,6 +883,107 @@ def test_bioinformatics_finalizer_completes_only_after_all_requested_pathologies
     assert complete["status"] == "resultado_disponible"
     assert [r["codigo_patologia"] for r in complete["results"]] == ["POMPE", "FABRY"]
     assert len(notifications.calls) == 1
+
+
+def test_bioinformatics_finalizer_restricts_genes_and_saves_optional_observations():
+    from app.use_cases.bioinformatics import FinalizarAnalisisBioinformaticoUseCase
+
+    repository = FakeStudyRepository()
+    repository.study_genes = ["GAA", "GBA"]
+    repository.pathologies = [
+        {"code": "POMPE", "name": "Enfermedad de Pompe", "genes": ["GAA"]},
+        {"code": "FABRY", "name": "Enfermedad de Fabry", "genes": ["GBA", "GAA"]},
+    ]
+    repository.include_secondary_findings = True
+    notifications = FakeResultNotifications()
+    use_case = FinalizarAnalisisBioinformaticoUseCase(repository, FakeApigen(), notifications)
+    wrong_gene = [{"gen": "GBA", "hgvs_c": "c.1A>G", "clasificacion": "patogenica"}]
+
+    with pytest.raises(ValueError, match="para esta patología"):
+        asyncio.run(use_case.execute(10, 4, "POMPE", wrong_gene))
+    assert repository.claimed is False
+
+    variants = [{"gen": "GAA", "hgvs_c": "c.1A>G", "clasificacion": "patogenica"}]
+    result = asyncio.run(
+        use_case.execute(10, 4, "POMPE", variants, observaciones="Revisar segregación.")
+    )
+    assert result["results"][0]["observaciones"] == "Revisar segregación."
+    assert result["results"][0]["hallazgos_secundarios"] == [{"finding": "demo"}]
+
+
+def test_bioinformatics_finalizer_requires_each_pathology_gene_before_publishing():
+    from app.use_cases.bioinformatics import FinalizarAnalisisBioinformaticoUseCase
+
+    class CapturingApigen(FakeApigen):
+        def __init__(self):
+            self.diagnosis_calls = []
+            self.finding_calls = []
+
+        async def resultado_diagnostico(self, pathology, variants):
+            self.diagnosis_calls.append((pathology, variants))
+            return "positivo"
+
+        async def hallazgos_secundarios(self, variants, excluded):
+            self.finding_calls.append((variants, excluded))
+            return [{"finding": "demo"}]
+
+    repository = FakeStudyRepository()
+    repository.study_genes = ["GAA", "GBA"]
+    repository.pathologies = [
+        {"code": "POMPE", "name": "Enfermedad de Pompe", "genes": ["GAA", "GBA"]},
+    ]
+    repository.include_secondary_findings = True
+    notifications = FakeResultNotifications()
+    apigen = CapturingApigen()
+    use_case = FinalizarAnalisisBioinformaticoUseCase(repository, apigen, notifications)
+    gaa_variant = {
+        "gen": "GAA",
+        "hgvs_c": "c.1A>G",
+        "clasificacion": "patogenica",
+    }
+
+    partial = asyncio.run(
+        use_case.execute(
+            10,
+            4,
+            "POMPE",
+            [gaa_variant],
+            observaciones="Revisar segregación.",
+            gen="GAA",
+        )
+    )
+    assert partial["status"] == "en_analisis"
+    assert partial["results"] == []
+    assert partial["analysis_progress"]["pompe"]["genes_completed"] == ["GAA"]
+    assert apigen.diagnosis_calls == []
+    assert notifications.calls == []
+
+    with pytest.raises(ValueError, match="Analizá primero el gen GBA"):
+        asyncio.run(use_case.execute(10, 4, "POMPE", [], gen="GAA"))
+
+    complete = asyncio.run(use_case.execute(10, 4, "POMPE", [], gen="GBA"))
+    assert complete["status"] == "resultado_disponible"
+    assert complete["results"][0]["variantes_detectadas"] == [gaa_variant]
+    assert complete["results"][0]["observaciones"] == "Revisar segregación."
+    assert apigen.diagnosis_calls[0][1] == ["GAA:c.1A>G"]
+    assert len(apigen.finding_calls) == 1
+    assert notifications.calls
+
+
+def test_bioinformatics_finalizer_rejects_observations_when_not_requested():
+    from app.use_cases.bioinformatics import FinalizarAnalisisBioinformaticoUseCase
+
+    repository = FakeStudyRepository()
+    repository.pathologies = [{"code": "POMPE", "genes": None}]
+    use_case = FinalizarAnalisisBioinformaticoUseCase(
+        repository, FakeApigen(), FakeResultNotifications()
+    )
+    variants = [{"gen": "GAA", "hgvs_c": "c.1A>G", "clasificacion": "patogenica"}]
+    with pytest.raises(ValueError, match="solo se pueden registrar"):
+        asyncio.run(
+            use_case.execute(10, 4, "POMPE", variants, observaciones="No solicitado")
+        )
+    assert repository.claimed is False
 
 
 def test_bioinformatics_finalizer_only_accepts_positive_with_pathogenic_variant():

@@ -88,7 +88,9 @@ class StudyRequestService:
         codes = _unique_codes(pathology_codes)
         if not self._repo.patient_exists(patient_id):
             raise LookupError("El paciente no existe.")
-        pathologies, genes = await self._pathologies_and_genes(codes, additional_genes)
+        pathologies, genes, pathology_genes = await self._pathologies_and_genes(
+            codes, additional_genes
+        )
 
         study = self._repo.create_study(
             patient_id=patient_id,
@@ -96,6 +98,7 @@ class StudyRequestService:
             include_secondary_findings=include_secondary_findings,
             pathologies=pathologies,
             genes=genes,
+            pathology_genes=pathology_genes,
         )
         self._repo.commit()
         return study_detail(self._repo, study)
@@ -105,7 +108,7 @@ class StudyRequestService:
         codes: tuple[str, ...],
         additional_genes: Iterable[str],
         already_analyzed: frozenset[str] = frozenset(),
-    ) -> tuple[list[PathologyRef], tuple[GeneRef, ...]]:
+    ) -> tuple[list[PathologyRef], tuple[GeneRef, ...], dict[str, list[str]]]:
         catalog = {
             item["codigo"].strip().upper(): item
             for item in (await self._genes.listar_patologias() if codes else [])
@@ -140,13 +143,20 @@ class StudyRequestService:
         genes = tuple(GeneRef(symbol, "catalogo") for symbol in catalog_genes) + tuple(
             GeneRef(symbol, "manual") for symbol in manual_genes
         )
+        pathology_genes = {
+            pathology.code: list(combine_genes(
+                (symbol for symbol in group if symbol not in already_analyzed),
+                requested,
+            ))
+            for pathology, group in zip(pathologies, gene_groups)
+        }
         if not genes and already_analyzed:
             raise ValueError(
                 "Todos los genes elegidos ya se analizaron en este exoma: sumá otros genes."
             )
         # Falla si no hay ningún gen: sin genes no hay nada que presupuestar.
         calculate_budget(gene.symbol for gene in genes)
-        return pathologies, genes
+        return pathologies, genes, pathology_genes
 
     # --- EC-14: reanálisis ---
 
@@ -167,7 +177,7 @@ class StudyRequestService:
                 "Solo se puede pedir un reanálisis de un estudio con resultado disponible."
             )
         codes = _unique_codes(pathology_codes, required=False)
-        pathologies, genes = await self._pathologies_and_genes(
+        pathologies, genes, pathology_genes = await self._pathologies_and_genes(
             codes, additional_genes, frozenset(analyzed_genes(self._repo, origin))
         )
         study = self._repo.create_study(
@@ -176,6 +186,7 @@ class StudyRequestService:
             include_secondary_findings=include_secondary_findings,
             pathologies=pathologies,
             genes=genes,
+            pathology_genes=pathology_genes,
             original_study_id=origin.id,
         )
         self._repo.commit()

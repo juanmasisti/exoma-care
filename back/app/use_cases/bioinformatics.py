@@ -190,6 +190,7 @@ class BuscarVariantesApigenUseCase:
         hgvs_c: str | None = None,
         limit: int = 50,
         offset: int = 0,
+        codigo_patologia: str | None = None,
     ) -> dict[str, Any]:
         current_status = self._studies.status(study_id)
         if current_status is None:
@@ -202,7 +203,24 @@ class BuscarVariantesApigenUseCase:
                 "El estudio debe estar asignado a tu usuario para consultar variantes."
             )
 
-        study_genes = self._studies.genes_for_study(study_id)
+        pathologies = self._studies.pathologies_for_study(study_id)
+        if pathologies:
+            if not codigo_patologia:
+                raise ValueError("Seleccioná una patología para consultar sus genes.")
+            pathology = next(
+                (
+                    item
+                    for item in pathologies
+                    if str(item.get("code", "")).casefold()
+                    == codigo_patologia.strip().casefold()
+                ),
+                None,
+            )
+            if pathology is None:
+                raise ValueError("La patología no forma parte de este estudio.")
+            study_genes = self._studies.genes_for_pathology(study_id, codigo_patologia)
+        else:
+            study_genes = self._studies.genes_for_study(study_id)
         selected_gene = next(
             (symbol for symbol in study_genes if symbol.casefold() == gen.strip().casefold()),
             None,
@@ -238,6 +256,8 @@ class FinalizarAnalisisBioinformaticoUseCase:
         analyst_id: int,
         codigo_patologia: str,
         variantes: list[dict[str, Any]],
+        observaciones: str | None = None,
+        gen: str | None = None,
     ) -> dict[str, Any]:
         allowed_classifications = {
             "patogenica",
@@ -271,6 +291,52 @@ class FinalizarAnalisisBioinformaticoUseCase:
             raise ValueError(
                 "La patología elegida no está entre las patologías solicitadas para este estudio."
             )
+        pathology_details = next(
+            (
+                item
+                for item in requested_items
+                if str(item.get("code", "")).casefold()
+                == codigo_patologia.strip().casefold()
+            ),
+            None,
+        )
+        allowed_genes = (
+            self._studies.genes_for_pathology(study_id, codigo_patologia)
+            if requested_items
+            else self._studies.genes_for_study(study_id)
+        )
+        if pathology_details is not None and pathology_details.get("genes") is not None and any(
+            str(variant.get("gen", "")).strip().casefold()
+            not in {gene.casefold() for gene in allowed_genes}
+            for variant in variantes
+        ):
+            raise ValueError(
+                "Las variantes deben pertenecer a los genes solicitados para esta patología."
+            )
+        selected_gene = None
+        if gen is not None:
+            selected_gene = next(
+                (gene for gene in allowed_genes if gene.casefold() == gen.strip().casefold()),
+                None,
+            )
+            if selected_gene is None:
+                raise ValueError("El gen no pertenece a los genes solicitados para esta patología.")
+            if any(
+                str(variant.get("gen", "")).strip().casefold() != selected_gene.casefold()
+                for variant in variantes
+            ):
+                raise ValueError("Guardá únicamente variantes del gen que estás analizando.")
+        study_details = self._studies.bioinformatics_study(study_id)
+        include_secondary_findings = bool(
+            study_details and study_details.get("include_secondary_findings")
+        )
+        normalized_observations = observaciones.strip() if observaciones else None
+        if normalized_observations and not include_secondary_findings:
+            raise ValueError(
+                "Las observaciones solo se pueden registrar si se solicitaron hallazgos secundarios."
+            )
+        if normalized_observations == "":
+            normalized_observations = None
         current_status = self._studies.status(study_id)
         if current_status is None:
             raise BioinformaticsStudyNotFoundError("El estudio no existe.")
@@ -289,7 +355,81 @@ class FinalizarAnalisisBioinformaticoUseCase:
                 f"El estudio no se puede finalizar desde el estado {current_status}."
             )
 
-        variants_hgvs = [_variant_hgvs(variant) for variant in variantes]
+        pathology_progress: dict[str, Any] = {}
+        final_observations = normalized_observations
+        variants_to_finalize = variantes
+        if selected_gene is not None:
+            if any(
+                str(item.get("codigo_patologia", "")).strip().casefold()
+                == codigo_patologia.strip().casefold()
+                for item in (study_details or {}).get("results") or []
+            ):
+                raise ValueError("Esta patología ya tiene un resultado completo.")
+            progress_by_pathology = (study_details or {}).get("analysis_progress") or {}
+            existing_progress = progress_by_pathology.get(
+                codigo_patologia.strip().casefold(), {}
+            )
+            pathology_progress = (
+                dict(existing_progress) if isinstance(existing_progress, dict) else {}
+            )
+            completed_genes = list(pathology_progress.get("genes_completed") or [])
+            next_gene = next(
+                (
+                    gene
+                    for gene in allowed_genes
+                    if not any(item.casefold() == gene.casefold() for item in completed_genes)
+                ),
+                None,
+            )
+            if next_gene is None:
+                raise ValueError("Todos los genes de esta patología ya fueron guardados.")
+            if selected_gene.casefold() != next_gene.casefold():
+                raise ValueError(
+                    f"Analizá primero el gen {next_gene} para esta patología."
+                )
+            variants_by_gene = pathology_progress.get("variants_by_gene")
+            variants_by_gene = (
+                dict(variants_by_gene) if isinstance(variants_by_gene, dict) else {}
+            )
+            final_observations = (
+                normalized_observations or pathology_progress.get("observaciones")
+            )
+            variants_to_finalize = [
+                variant
+                for gene_variants in variants_by_gene.values()
+                for variant in gene_variants
+            ] + variantes
+            completed_genes.append(selected_gene)
+            if len(completed_genes) < len(allowed_genes):
+                if current_status == StudyStatus.IN_BIOINFORMATICS:
+                    if not self._studies.start_analysis(study_id, analyst_id):
+                        raise BioinformaticsStudyConflictError(
+                            "Otro bioinformático tomó el estudio o su estado cambió."
+                        )
+                elif not self._studies.claim_unassigned_analysis(study_id, analyst_id):
+                    assigned_analyst = self._studies.analysis_owner(study_id)
+                    if assigned_analyst != analyst_id:
+                        raise BioinformaticsStudyConflictError(
+                            "El estudio está asignado a otro bioinformático."
+                        )
+                saved = self._studies.save_pathology_gene_progress(
+                    study_id=study_id,
+                    analyst_id=analyst_id,
+                    codigo_patologia=codigo_patologia,
+                    gen=selected_gene,
+                    variantes_detectadas=variantes,
+                    observaciones=normalized_observations,
+                )
+                if not saved:
+                    raise BioinformaticsStudyConflictError(
+                        "No se pudo guardar el gen porque cambió la asignación del estudio."
+                    )
+                study = self._studies.bioinformatics_study(study_id)
+                if study is None:
+                    raise BioinformaticsStudyNotFoundError("El estudio no existe.")
+                return study
+
+        variants_hgvs = [_variant_hgvs(variant) for variant in variants_to_finalize]
         if current_status == StudyStatus.IN_BIOINFORMATICS:
             if not self._studies.start_analysis(study_id, analyst_id):
                 raise BioinformaticsStudyConflictError(
@@ -313,8 +453,10 @@ class FinalizarAnalisisBioinformaticoUseCase:
             raise ApigenResponseError(
                 "Apigen devolvió un resultado diagnóstico no reconocido."
             )
-        findings = await self._apigen.hallazgos_secundarios(
-            variants_hgvs, [codigo_patologia]
+        findings = (
+            await self._apigen.hallazgos_secundarios(variants_hgvs, [codigo_patologia])
+            if include_secondary_findings
+            else []
         )
         if not isinstance(findings, list):
             raise ApigenResponseError(
@@ -323,7 +465,7 @@ class FinalizarAnalisisBioinformaticoUseCase:
 
         has_pathogenic_variant = any(
             variant["clasificacion"].casefold() == "patogenica"
-            for variant in variantes
+            for variant in variants_to_finalize
         )
         if diagnosis == "positivo" and not has_pathogenic_variant:
             diagnosis = "negativo"
@@ -332,7 +474,7 @@ class FinalizarAnalisisBioinformaticoUseCase:
         if diagnosis != "positivo" and any(
             variant["clasificacion"].casefold()
             in {"probablemente_patogenica", "vus"}
-            for variant in variantes
+            for variant in variants_to_finalize
         ):
             reassessment_date = date.today() + timedelta(days=365)
 
@@ -347,23 +489,25 @@ class FinalizarAnalisisBioinformaticoUseCase:
             saved = self._studies.save_pathology_result(
                 study_id=study_id,
                 analyst_id=analyst_id,
-                variantes_detectadas=variantes,
+                variantes_detectadas=variants_to_finalize,
                 resultado_diagnostico=diagnosis,
                 hallazgos_secundarios=findings,
                 fecha_reevaluacion=reassessment_date,
                 codigo_patologia=codigo_patologia,
                 complete=complete,
+                observaciones=final_observations,
             )
         else:
             complete = True
             saved = self._studies.save_bioinformatics_result(
                 study_id=study_id,
                 analyst_id=analyst_id,
-                variantes_detectadas=variantes,
+                variantes_detectadas=variants_to_finalize,
                 resultado_diagnostico=diagnosis,
                 hallazgos_secundarios=findings,
                 fecha_reevaluacion=reassessment_date,
                 codigo_patologia=codigo_patologia,
+                observaciones=final_observations,
             )
         if not saved:
             raise BioinformaticsStudyConflictError(

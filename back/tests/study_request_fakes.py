@@ -47,6 +47,7 @@ class InMemoryStudyRequestRepository:
             "patients": {},  # id -> {"name", "user_id"}
             "physicians": {},  # user_id -> datos
             "studies": {},
+            "pathology_genes": {},
             "budgets": {},  # study_id -> dict
             "coverages": {},  # study_id -> dict
             "demands": [],
@@ -147,7 +148,7 @@ class InMemoryStudyRequestRepository:
 
     # --- solicitudes ---
     def create_study(self, *, patient_id, physician_id, include_secondary_findings, pathologies, genes,
-                     original_study_id=None):
+                     pathology_genes=None, original_study_id=None):
         study_id = next(self._ids)
         self.s["studies"][study_id] = {
             "original_study_id": original_study_id,
@@ -161,6 +162,9 @@ class InMemoryStudyRequestRepository:
             "genes": tuple(genes),
             "data_received_at": None,
             "data_received_by_user_id": None,
+        }
+        self.s["pathology_genes"][study_id] = {
+            code: tuple(symbols) for code, symbols in (pathology_genes or {}).items()
         }
         return self.get_study(study_id)
 

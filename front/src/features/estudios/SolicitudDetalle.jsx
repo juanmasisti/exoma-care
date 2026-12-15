@@ -57,31 +57,59 @@ export default function SolicitudDetalle({ session }) {
         </header>
         {study.result && <section className="est-card" style={{ marginBottom: 20 }}>
           <h2>Resultado disponible</h2>
-          <dl className="est-dl">
-            <dt>Diagnóstico</dt><dd>{study.result.resultado_diagnostico || 'No registrado'}</dd>
-            <dt>Patología</dt><dd>{study.result.codigo_patologia || 'No registrada'}</dd>
-            <dt>Variantes</dt><dd>{study.result.variantes_detectadas.length
-              ? study.result.variantes_detectadas.map((variant) =>
-                  `${variant.gen}: ${variant.hgvs_c}${variant.proteina ? ` (${variant.proteina})` : ''} — ${variant.clasificacion}`
-                ).join(' · ')
-              : 'No se registraron variantes'}</dd>
-            {study.result.hallazgos_secundarios.length > 0 && <>
-              <dt>Hallazgos secundarios</dt>
-              <dd>{study.result.hallazgos_secundarios.map((finding) =>
-                typeof finding === 'object' ? JSON.stringify(finding) : finding
-              ).join(' · ')}</dd>
-            </>}
-            {study.result.fecha_reevaluacion && <>
-              <dt>Fecha de reevaluación</dt><dd>{study.result.fecha_reevaluacion}</dd>
-            </>}
-          </dl>
-          {study.result.results?.length > 1 && <div>
-            <h3>Resultados por patología</h3>
-            {study.result.results.slice(1).map((result) => <div key={result.codigo_patologia}>
-              <p><strong>{result.codigo_patologia}:</strong> {result.resultado_diagnostico || 'No registrado'}</p>
-              <p>{(result.variantes_detectadas || []).map((variant) => `${variant.gen}: ${variant.hgvs_c}`).join(' · ') || 'Sin variantes registradas'}</p>
-            </div>)}
-          </div>}
+          {study.result.results?.length > 1
+            ? <div className="est-pathology-results">
+              {study.result.results.map((result) => {
+                const pathology = study.pathologies?.find((item) =>
+                  item.code?.toUpperCase() === result.codigo_patologia?.toUpperCase())
+                return <article key={result.codigo_patologia} className="est-pathology-result">
+                  <h3>{pathology?.name || result.codigo_patologia || 'Patología no registrada'}
+                    {pathology?.code && <small>{pathology.code}</small>}
+                  </h3>
+                  <dl className="est-dl">
+                    <dt>Diagnóstico</dt><dd>{result.resultado_diagnostico || 'No registrado'}</dd>
+                    <dt>Variantes</dt><dd>{(result.variantes_detectadas || []).length
+                      ? result.variantes_detectadas.map((variant) =>
+                          `${variant.gen}: ${variant.hgvs_c}${variant.proteina ? ` (${variant.proteina})` : ''} — ${variant.clasificacion || 'Clasificación no registrada'}`
+                        ).join(' · ')
+                      : 'No se registraron variantes'}</dd>
+                    {result.hallazgos_secundarios?.length > 0 && <>
+                      <dt>Hallazgos secundarios</dt>
+                      <dd>{result.hallazgos_secundarios.map((finding) =>
+                        typeof finding === 'object' ? JSON.stringify(finding) : finding
+                      ).join(' · ')}</dd>
+                    </>}
+                    {result.observaciones && <>
+                      <dt>Observaciones</dt><dd>{result.observaciones}</dd>
+                    </>}
+                    {result.fecha_reevaluacion && <>
+                      <dt>Fecha de reevaluación</dt><dd>{result.fecha_reevaluacion}</dd>
+                    </>}
+                  </dl>
+                </article>
+              })}
+            </div>
+            : <dl className="est-dl">
+              <dt>Diagnóstico</dt><dd>{study.result.resultado_diagnostico || 'No registrado'}</dd>
+              <dt>Patología</dt><dd>{study.result.codigo_patologia || 'No registrada'}</dd>
+              <dt>Variantes</dt><dd>{study.result.variantes_detectadas.length
+                ? study.result.variantes_detectadas.map((variant) =>
+                    `${variant.gen}: ${variant.hgvs_c}${variant.proteina ? ` (${variant.proteina})` : ''} — ${variant.clasificacion || 'Clasificación no registrada'}`
+                  ).join(' · ')
+                : 'No se registraron variantes'}</dd>
+              {study.result.hallazgos_secundarios.length > 0 && <>
+                <dt>Hallazgos secundarios</dt>
+                <dd>{study.result.hallazgos_secundarios.map((finding) =>
+                  typeof finding === 'object' ? JSON.stringify(finding) : finding
+                ).join(' · ')}</dd>
+              </>}
+              {(study.result.observaciones || study.result.results?.[0]?.observaciones) && <>
+                <dt>Observaciones</dt><dd>{study.result.observaciones || study.result.results[0].observaciones}</dd>
+              </>}
+              {study.result.fecha_reevaluacion && <>
+                <dt>Fecha de reevaluación</dt><dd>{study.result.fecha_reevaluacion}</dd>
+              </>}
+            </dl>}
           <div className="est-result-downloads">
             <button
               type="button"
