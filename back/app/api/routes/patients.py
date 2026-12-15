@@ -127,10 +127,10 @@ def clinical_error(exc):
 
 @router.get("", response_model=PatientListResponse)
 def list_patients(q: str = Query(default="", max_length=100), limit: int = Query(default=20, ge=1, le=100),
-                  offset: int = Query(default=0, ge=0), _actor: AuthenticatedUser = Depends(physician),
+                  offset: int = Query(default=0, ge=0), actor: AuthenticatedUser = Depends(physician),
                   service: PatientClinicalService = Depends(get_service)):
-    # Decisión confirmada: médicos tratantes pueden consultar todos los pacientes.
-    return service.patients.list(None, q, limit, offset)
+    # Cada médico ve las fichas que creó, las que el paciente le compartió y las sin creador registrado.
+    return service.patients.list(actor.id, q, limit, offset)
 
 
 @router.post("/validate", response_model=EvaluationResponse)
@@ -223,10 +223,10 @@ async def create_patient(body: PatientCreateRequest, actor: AuthenticatedUser = 
 
 
 @router.get("/{patient_id}", response_model=PatientResponse)
-def get_patient(patient_id: PositiveInt, _actor: AuthenticatedUser = Depends(physician),
+def get_patient(patient_id: PositiveInt, actor: AuthenticatedUser = Depends(physician),
                 service: PatientClinicalService = Depends(get_service)):
     try:
-        return service.get(patient_id, None)
+        return service.get(patient_id, actor.id)
     except LookupError as exc:
         clinical_error(exc)
 
@@ -235,16 +235,16 @@ def get_patient(patient_id: PositiveInt, _actor: AuthenticatedUser = Depends(phy
 def update_patient(patient_id: PositiveInt, body: PatientUpdateRequest, actor: AuthenticatedUser = Depends(physician),
                    service: PatientClinicalService = Depends(get_service)):
     try:
-        return service.save(body.to_domain(), actor.id, None, patient_id, body.version)
+        return service.save(body.to_domain(), actor.id, actor.id, patient_id, body.version)
     except (ValueError, LookupError) as exc:
         clinical_error(exc)
 
 
 @router.get("/{patient_id}/history")
-def patient_history(patient_id: PositiveInt, _actor: AuthenticatedUser = Depends(physician),
+def patient_history(patient_id: PositiveInt, actor: AuthenticatedUser = Depends(physician),
                     service: PatientClinicalService = Depends(get_service)):
     try:
-        service.get(patient_id, None)
+        service.get(patient_id, actor.id)
         return service.patients.history(patient_id)
     except LookupError as exc:
         clinical_error(exc)

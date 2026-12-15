@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 import React, { act } from 'react'
 
 let server, Harness, api, setSession, root, container, dom, createRoot
-let requests, samples
+let requests, samples, resampleRejected
 
 const study = {
   id: 7, patient_id: 1, patient_name: 'Paciente Demo', physician_id: 10, status: 'listo_para_retirar',
@@ -37,6 +37,7 @@ beforeEach(() => {
   document.body.append(container)
   root = createRoot(container)
   requests = []
+  resampleRejected = null
   samples = [{ id: 11, status: 'ready_for_pickup', is_current: true, volume_ml: 3.5 }]
   api.defaults.adapter = async (config) => {
     const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
@@ -49,6 +50,14 @@ beforeEach(() => {
       data = samples[0]
     } else if (config.method === 'patch' && config.url === '/solicitudes-estudio/7/estado') {
       data = { ...study, status: body.status }
+    } else if (config.method === 'post' && config.url === '/solicitudes-estudio/7/muestras/remuestreo') {
+      if (resampleRejected) {
+        const failure = new Error('Conflict')
+        failure.response = { status: 409, data: { detail: resampleRejected } }
+        throw failure
+      }
+      samples = samples.map((s) => (s.is_current ? { ...s, status: 'discarded', is_current: false } : s))
+      data = { study_id: 7, study_status: 'requiere_remuestreo' }
     } else {
       throw new Error(`Petición inesperada: ${config.method} ${config.url}`)
     }
@@ -96,4 +105,62 @@ test('administración cambia el estado de la muestra sin tocar el del estudio', 
   assert.deepEqual(patch.body, { status: 'received' })
   assert.equal(requests.some((r) => r.method === 'patch' && r.url.endsWith('/7/estado')), false)
   assert.match(container.textContent, /La muestra #11 ahora está "Recibida en laboratorio central"/)
+})
+
+
+async function openStudy() {
+  setSession({ access_token: 'test-token', role: 'lab_administrator', user_id: 20 })
+  await act(async () => root.render(
+    React.createElement(Harness, { initialEntries: ['/administrativo/estados-estudios'] })))
+  await settle()
+  await change(document.getElementById('study-status-study'), '7')
+  await settle()
+}
+
+async function typeReason(value) {
+  const textarea = document.getElementById('quality-resample-reason')
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.HTMLTextAreaElement.prototype, 'value').set.call(textarea, value)
+    textarea.dispatchEvent(new dom.Event('input', { bubbles: true }))
+  })
+}
+
+test('administración pide el remuestreo por falta de calidad con un motivo', async () => {
+  await openStudy()
+  await act(async () => button('Pedir remuestreo por falta de calidad').click())
+  assert.equal(button('Confirmar remuestreo').disabled, true)  // sin motivo no se puede confirmar
+  await typeReason('  ADN degradado  ')
+  await act(async () => button('Confirmar remuestreo').click())
+  await settle()
+
+  const post = requests.find((r) => r.method === 'post')
+  assert.equal(post.url, '/solicitudes-estudio/7/muestras/remuestreo')
+  assert.deepEqual(post.body, { motivo: 'ADN degradado' })
+  assert.match(container.textContent, /Se pidió el remuestreo/)
+  assert.match(container.textContent, /#7 — Paciente Demo — Requiere remuestreo/)
+  assert.match(container.textContent, /#11 — Descartada/)
+  // La muestra ya no está vigente: no se puede volver a pedir.
+  assert.equal(button('Pedir remuestreo por falta de calidad'), undefined)
+})
+
+test('en lote o con el transportista no se ofrece el remuestreo', async () => {
+  for (const status of ['in_sample_set', 'with_transporter']) {
+    samples = [{ id: 11, status, is_current: true, volume_ml: 3.5 }]
+    await openStudy()
+    assert.match(container.textContent, /Estado de la muestra/)
+    assert.equal(button('Pedir remuestreo por falta de calidad'), undefined)
+    await act(async () => { root.unmount() })
+    root = createRoot(container)
+  }
+})
+
+test('si el back rechaza el remuestreo se muestra el motivo y el estudio no cambia', async () => {
+  resampleRejected = 'No se puede remuestrear una muestra en estado in_sample_set.'
+  await openStudy()
+  await act(async () => button('Pedir remuestreo por falta de calidad').click())
+  await typeReason('ADN degradado')
+  await act(async () => button('Confirmar remuestreo').click())
+  await settle()
+  assert.match(container.textContent, /No se puede remuestrear una muestra en estado in_sample_set/)
+  assert.match(container.textContent, /#7 — Paciente Demo — Listo para retirar/)
 })

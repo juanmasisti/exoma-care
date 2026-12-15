@@ -31,18 +31,19 @@ export default function ClinicalLayout({ session, children, pageLabel, bioinform
     : sampleSetsArea ? ['Lotes', '/administrativo/lotes'] : null
   const simulatorEnabled = useSimulatorEnabled(labAdmin, session.access_token)
   const myAppointmentsArea = location.pathname === '/paciente/turnos' || location.pathname.startsWith('/paciente/estudios/')
+  const myPhysiciansArea = location.pathname === '/paciente/medicos'
   const bioSectionLabels = {
     inicio: 'Inicio / Dashboard',
     disponibles: 'Estudios disponibles',
     analisis: 'En análisis',
     historial: 'Historial',
   }
-  const viewLabel = logisticsView ? logisticsView[0] : studyStatusesArea ? 'Estados de Estudios' : simulatorArea ? 'Simular aviso del bot' : studiesArea ? (patient ? 'Mis estudios' : 'Solicitudes de estudio') : couponsArea ? (patient ? 'Mis cupones' : 'Cupones') : superAdmin ? 'Administración de usuarios' : patient ? (chatArea ? 'Consultas' : myAppointmentsArea ? 'Mis turnos' : 'Reservar turno') : bioinformatician ? bioSectionLabels[bioSection] || bioSectionLabels.inicio : patientsArea ? 'Pacientes' : manager ? 'Catálogo de patologías' : 'Validación clínica'
+  const viewLabel = logisticsView ? logisticsView[0] : studyStatusesArea ? 'Estados de Estudios' : simulatorArea ? 'Simular aviso del bot' : studiesArea ? (patient ? 'Mis estudios' : 'Solicitudes de estudio') : couponsArea ? (patient ? 'Mis cupones' : 'Cupones') : superAdmin ? 'Administración de usuarios' : patient ? (chatArea ? 'Consultas' : myAppointmentsArea ? 'Mis turnos' : myPhysiciansArea ? 'Mis médicos' : 'Reservar turno') : bioinformatician ? bioSectionLabels[bioSection] || bioSectionLabels.inicio : patientsArea ? 'Pacientes' : manager ? 'Catálogo de patologías' : 'Validación clínica'
   const home = homeFor(session.role)
   const viewPath = logisticsView ? logisticsView[1] : studyStatusesArea ? '/administrativo/estados-estudios' : simulatorArea ? '/administrativo/simulador-bot' : studiesArea ? '/estudios' : couponsArea ? '/cupones' : superAdmin
     ? home
     : patient
-      ? (chatArea ? '/paciente/consultas' : myAppointmentsArea ? '/paciente/turnos' : home)
+      ? (chatArea ? '/paciente/consultas' : myAppointmentsArea ? '/paciente/turnos' : myPhysiciansArea ? '/paciente/medicos' : home)
       : bioinformatician
         ? `${home}?section=${bioSection}`
         : patientsArea
@@ -88,6 +89,9 @@ export default function ClinicalLayout({ session, children, pageLabel, bioinform
         </NavLink>}
         {patient && <NavLink to="/paciente/turnos/reservar" className={({ isActive }) => isActive ? 'clinical-nav-active' : 'clinical-nav-link'}>
           <CalendarClock size={19} aria-hidden="true" /><span><strong>Reservar turno</strong><small>Centro, fecha y horario</small></span><ChevronRight size={15} aria-hidden="true" />
+        </NavLink>}
+        {patient && <NavLink to="/paciente/medicos" className={({ isActive }) => isActive ? 'clinical-nav-active' : 'clinical-nav-link'}>
+          <Stethoscope size={19} aria-hidden="true" /><span><strong>Mis médicos</strong><small>Acceso a tu historia clínica</small></span><ChevronRight size={15} aria-hidden="true" />
         </NavLink>}
         {bioinformatician && <>
           {[

@@ -17,6 +17,9 @@ export async function listStudySamples(studyId) {
 export async function updateSampleStatus(studyId, sampleId, status) {
   return (await api.patch(`${BASE}/${studyId}/muestras/${sampleId}/estado`, { status })).data
 }
+export async function requestQualityResample(studyId, motivo) {
+  return (await api.post(`${BASE}/${studyId}/muestras/remuestreo`, { motivo })).data
+}
 
 async function downloadStudyFile(studyId, format, mediaType) {
   const response = await api.get(

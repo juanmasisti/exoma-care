@@ -15,6 +15,7 @@ from app.domain.interfaces.study_request_repository import StudyRequestRepositor
 from app.infrastructure.external_services.errors import ExternalServiceError
 from app.use_cases.study_request_errors import StudyRequestConflictError
 from app.use_cases.study_request_views import NO_ACCESS_MESSAGE
+from app.use_cases.study_requests import NO_PATIENT_ACCESS_MESSAGE
 
 MAX_BATCH_SIZE = 100
 
@@ -100,8 +101,8 @@ class CouponService:
             raise PermissionError("El cupón no está asignado a este médico.")
         if coupon.status != "medico":
             raise StudyRequestConflictError("El cupón ya fue asignado a un paciente o usado.")
-        if not self._repo.patient_exists(patient_id):
-            raise LookupError("El paciente no existe.")
+        if not self._repo.physician_can_access_patient(patient_id, actor.id):
+            raise LookupError(NO_PATIENT_ACCESS_MESSAGE)
         patient_user_id = self._repo.user_id_for_patient(patient_id)
         if patient_user_id is None:
             raise ValueError(

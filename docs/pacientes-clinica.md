@@ -1,7 +1,7 @@
 # Pacientes e información clínica: EC-07
 
 Implementación y reglas: [decisión 004](decisiones/004-pacientes-clinica.md).
-Requiere JWT con rol `treating_physician`. Todos los médicos consultan/editan todos los pacientes.
+Requiere JWT con rol `treating_physician`. Cada médico consulta y edita las fichas que creó y las que el paciente le compartió (más las sin creador registrado); sin acceso, 404. El paciente administra los accesos desde «Mis médicos» ([decisión 025](decisiones/025-acceso-medicos-historia-clinica.md)).
 
 | Método y ruta | Función |
 | --- | --- |

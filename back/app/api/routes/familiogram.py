@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 from sqlalchemy.orm import Session
 from app.api.dependencies import get_database_session
-from app.api.routes.family import physician
+from app.api.patient_access import patient_access
 from app.config import get_settings
 from app.domain.entities.user import AuthenticatedUser
 from app.domain.interfaces.family_repository import FamilyConflict
@@ -32,22 +32,22 @@ class GenerateRequest(BaseModel):
     family_version: int = Field(ge=0)
 
 @router.get("/relationships")
-def relationships(patient_id: PositiveInt, actor=Depends(physician), service=Depends(get_service)):
+def relationships(patient_id: PositiveInt, actor=Depends(patient_access), service=Depends(get_service)):
     def run():
         service.patient(patient_id)
         return service.client.relationships()
     return invoke(run)
 
 @router.get("")
-def documents(patient_id: PositiveInt, actor=Depends(physician), service=Depends(get_service)):
+def documents(patient_id: PositiveInt, actor=Depends(patient_access), service=Depends(get_service)):
     return invoke(lambda: service.list(patient_id))
 
 @router.post("", status_code=201)
-def generate(patient_id: PositiveInt, body: GenerateRequest, actor: AuthenticatedUser=Depends(physician), service=Depends(get_service)):
+def generate(patient_id: PositiveInt, body: GenerateRequest, actor: AuthenticatedUser=Depends(patient_access), service=Depends(get_service)):
     return invoke(lambda: service.generate(patient_id, body.patient_version, body.family_version, actor.id))
 
 @router.get("/{document_id}/{format}")
-def download(patient_id: PositiveInt, document_id: PositiveInt, format: str, actor=Depends(physician), service=Depends(get_service)):
+def download(patient_id: PositiveInt, document_id: PositiveInt, format: str, actor=Depends(patient_access), service=Depends(get_service)):
     if format not in ("pdf", "svg"):
         raise HTTPException(404)
     row = invoke(lambda: service.document(patient_id, document_id))

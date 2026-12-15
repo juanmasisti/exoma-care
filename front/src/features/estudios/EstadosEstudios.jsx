@@ -3,6 +3,8 @@ import ClinicalLayout from '../../components/layout/ClinicalLayout.jsx'
 import { errorMessage } from '../../services/api.js'
 import { listStudyRequests, listStudySamples, updateSampleStatus, updateStudyStatus } from './api.js'
 import { STATUS_LABELS } from './format.js'
+import RemuestreoCalidad from './RemuestreoCalidad.jsx'
+import { canRequestQualityResample } from './remuestreo.js'
 import './estudios.css'
 
 const SAMPLE_STATUS_LABELS = {
@@ -95,7 +97,10 @@ export default function EstadosEstudios({ session }) {
             </button></div>
             {success && <p role="status" className="est-success">{success}</p>}
           </form>
-          {selectedStudy && <SampleStatusForm key={selectedStudy.id} study={selectedStudy} />}
+          {selectedStudy && <SampleStatusForm key={selectedStudy.id} study={selectedStudy} onStudyStatus={(status) => {
+            setStudies((current) => current.map((study) => (study.id === selectedStudy.id ? { ...study, status } : study)))
+            setSelectedStatus(status)
+          }} />}
           </>}
     </section>
   </section></ClinicalLayout>
@@ -103,14 +108,16 @@ export default function EstadosEstudios({ session }) {
 
 // Segundo selector, solo para la muestra: el estudio puede estar "listo para retirar"
 // mientras la muestra sigue avanzando por sus propios estados logísticos.
-function SampleStatusForm({ study }) {
+function SampleStatusForm({ study, onStudyStatus }) {
   const [samples, setSamples] = useState(null)
   const [selectedSampleId, setSelectedSampleId] = useState('')
   const [selectedStatus, setSelectedStatus] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [saving, setSaving] = useState(false)
+  const [reload, setReload] = useState(0)
   const selectedSample = samples?.find((sample) => String(sample.id) === selectedSampleId)
+  const currentSample = samples?.find((sample) => sample.is_current)
 
   // El padre remonta este formulario por estudio (key), así que arranca limpio en cada fetch.
   useEffect(() => {
@@ -124,7 +131,15 @@ function SampleStatusForm({ study }) {
       })
       .catch((failure) => { if (active) setError(errorMessage(failure)) })
     return () => { active = false }
-  }, [study.id])
+  }, [study.id, reload])
+
+  function resampled(result) {
+    onStudyStatus(result.study_status)
+    setSuccess('Se pidió el remuestreo: el estudio quedó en "Requiere remuestreo" y se avisó al paciente.')
+    // Se oculta el botón ya, sin esperar la recarga: la muestra quedó descartada.
+    setSamples((current) => current.map((sample) => (sample.is_current ? { ...sample, is_current: false, status: 'discarded' } : sample)))
+    setReload((value) => value + 1)
+  }
 
   function chooseSample(id) {
     const sample = samples?.find((item) => String(item.id) === id)
@@ -151,7 +166,7 @@ function SampleStatusForm({ study }) {
     }
   }
 
-  return <form className="est-inline-form" onSubmit={saveSampleStatus} style={{ marginTop: 20 }}>
+  return <><form className="est-inline-form" onSubmit={saveSampleStatus} style={{ marginTop: 20 }}>
     <h3>Estado de la muestra</h3>
     {error && <div role="alert" className="est-error"><p>{error}</p></div>}
     {!samples ? <p role="status" className="est-loading">Cargando muestras...</p>
@@ -182,4 +197,6 @@ function SampleStatusForm({ study }) {
           {success && <p role="status" className="est-success">{success}</p>}
         </>}
   </form>
+  {canRequestQualityResample(currentSample) && <RemuestreoCalidad key={currentSample.id} study={study} sample={currentSample} onDone={resampled} />}
+  </>
 }

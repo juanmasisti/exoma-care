@@ -64,7 +64,8 @@ la sesión directamente), pero las reglas de negocio no dependen de FastAPI ni d
 - **Primer ingreso:** un usuario con `must_change_password` solo puede usar el endpoint de cambio de
   contraseña hasta cambiarla.
 - **Autorización:** `require_roles(...)` por endpoint y, en los casos de uso, control de pertenencia (un
-  paciente solo ve sus estudios; un médico, los que él solicitó).
+  paciente solo ve sus estudios; un médico, los que él solicitó). La ficha clínica la ven el médico que dio de
+  alta al paciente y los médicos que el paciente autorizó en «Mis médicos» (decisión 025).
 - **Integraciones entrantes:** el aviso de extracción usa un secreto compartido (`X-Webhook-Secret`) y el
   webhook de Mercado Pago, la firma del proveedor; en los dos casos el backend verifica antes de actuar.
 - **Secretos:** solo en `back/.env` (plantilla en `.env.example`), nunca en el frontend ni en Git.
@@ -89,7 +90,7 @@ la sesión directamente), pero las reglas de negocio no dependen de FastAPI ni d
 
 ```text
 creado → pendiente_pago | pendiente_autorizacion → pagado | autorizado (o rechazado)
-  → turno_sacado → listo_para_retirar (o requiere_remuestreo → nuevo turno)
+  → turno_sacado → listo_para_retirar (o requiere_remuestreo por falta de calidad → nuevo turno)
   → en_viaje_a_corea → en_area_bioinformatica → en_analisis → resultado_disponible
 ```
 

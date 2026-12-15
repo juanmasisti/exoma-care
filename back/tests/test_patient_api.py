@@ -1,5 +1,5 @@
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,6 +12,7 @@ from app.infrastructure.database.study_models import StudyGeneModel, StudyModel
 from app.infrastructure.external_services.errors import ExternalServiceError
 from study_request_fakes import FakeGeneCatalog
 from app.infrastructure.database.models import Paciente, Usuario
+from app.infrastructure.database.patient_clinical_models import PatientPhysicianAccess
 from app.infrastructure.database.catalog_models import PathologyModel, SymptomModel
 from app.infrastructure.database.security import hash_password
 from app.infrastructure.database.session import Base
@@ -70,8 +71,22 @@ def payload():
     return {"dni":"45.000.111","first_name":" Ana ","last_name":"Prueba","birth_date":"1990-01-01","phone":"000", "email":"ana@example.test","clinical_summary":"Resumen ficticio", "suspicion_type":"clinical","family_history":"","pathology_ids":[1],"symptom_ids":[1]}
 
 
-def test_real_login_create_global_read_update_history_and_stale_edit(client):
-    http,_=client
+def grant(engine, patient_id, physician_id):
+    """Permiso del paciente a otro médico, cargado directo (el circuito del paciente se prueba aparte)."""
+    with Session(engine) as session:
+        session.add(PatientPhysicianAccess(patient_id=patient_id, physician_id=physician_id,
+                                           granted_at=datetime.now(timezone.utc)))
+        session.commit()
+
+
+def link_patient_account(engine, patient_id, user_id=4):
+    with Session(engine) as session:
+        session.get(Paciente, patient_id).usuario_id = user_id
+        session.commit()
+
+
+def test_real_login_create_shared_read_update_history_and_stale_edit(client):
+    http,engine=client
     doctor1,doctor2=login(http),login(http,2)
     response=http.post("/api/patients",headers=doctor1,json=payload())
     assert response.status_code==201,response.text
@@ -79,6 +94,7 @@ def test_real_login_create_global_read_update_history_and_stale_edit(client):
     assert patient["dni"]=="45000111" and patient["first_name"]=="Ana"
     assert patient["access_status"]=="linked" and patient["version"]==1
     identifier=patient["id"]
+    grant(engine, identifier, 2)  # el paciente le dio acceso al médico 2
     listed=http.get("/api/patients",headers=doctor2).json()
     assert listed["total"]==1 and listed["items"][0]["id"]==identifier
     assert "clinical_summary" not in listed["items"][0]
@@ -92,6 +108,94 @@ def test_real_login_create_global_read_update_history_and_stale_edit(client):
     assert [r["version"] for r in history]==[2,1]
     assert history[0]["changed_by_physician_id"]==2
     assert history[1]["snapshot"]["patient_data"]["clinical_summary"]=="Resumen ficticio"
+
+
+def test_a_physician_without_access_does_not_see_or_edit_the_clinical_record(client):
+    http,engine=client
+    doctor1,doctor2=login(http),login(http,2)
+    identifier=http.post("/api/patients",headers=doctor1,json=payload()).json()["id"]
+    assert http.get("/api/patients",headers=doctor2).json()["total"]==0
+    assert http.get("/api/patients",headers=doctor1).json()["total"]==1
+    update={**payload(),"version":1,"clinical_summary":"Cambio sin permiso"}
+    for response in (http.get(f"/api/patients/{identifier}",headers=doctor2),
+                     http.get(f"/api/patients/{identifier}/history",headers=doctor2),
+                     http.put(f"/api/patients/{identifier}",headers=doctor2,json=update),
+                     http.get(f"/api/patients/{identifier}/family",headers=doctor2),
+                     http.get(f"/api/patients/{identifier}/familiogram",headers=doctor2),
+                     http.post("/api/solicitudes-estudio",headers=doctor2,json=initial_study(patient_id=identifier))):
+        assert response.status_code==404,response.text
+        assert response.json()["detail"]=="El paciente no existe o no está disponible para tu perfil."
+    # El mismo 404 que un paciente inexistente: no revela si existe.
+    assert http.get("/api/patients/999",headers=doctor2).json()["detail"]==http.get(f"/api/patients/{identifier}",headers=doctor2).json()["detail"]
+    current=http.get(f"/api/patients/{identifier}",headers=doctor1).json()
+    assert current["version"]==1 and current["clinical_summary"]=="Resumen ficticio"
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(StudyModel))==0
+
+
+def test_a_physician_with_access_requests_a_study_like_the_creator(client):
+    http,engine=client
+    identifier=http.post("/api/patients",headers=login(http),json=payload()).json()["id"]
+    grant(engine, identifier, 2)
+    response=http.post("/api/solicitudes-estudio",headers=login(http,2),json=initial_study(patient_id=identifier))
+    assert response.status_code==201,response.text
+    with Session(engine) as session:
+        assert session.scalars(select(StudyModel.physician_id)).one()==2
+
+
+def test_patients_without_a_registered_creator_stay_visible_until_the_patient_chooses(client):
+    http,engine=client
+    doctor1,doctor2=login(http),login(http,2)
+    identifier=http.post("/api/patients",headers=doctor1,json=payload()).json()["id"]
+    with Session(engine) as session:
+        session.get(Paciente, identifier).created_by_physician_id=None
+        session.commit()
+    assert http.get(f"/api/patients/{identifier}",headers=doctor2).status_code==200
+    assert http.get("/api/patients",headers=doctor2).json()["total"]==1
+    link_patient_account(engine, identifier)
+    patient=login(http,4)
+    assert [item["access"] for item in http.get("/api/paciente/medicos",headers=patient).json()]==["open","open"]
+    # Al elegir un médico, la ficha deja de estar abierta: solo accede el elegido.
+    assert http.put("/api/paciente/medicos/2",headers=patient).status_code==204
+    assert [item["access"] for item in http.get("/api/paciente/medicos",headers=patient).json()]==["none","granted"]
+    assert http.get(f"/api/patients/{identifier}",headers=doctor2).status_code==200
+    assert http.get(f"/api/patients/{identifier}",headers=doctor1).status_code==404
+    assert http.delete("/api/paciente/medicos/2",headers=patient).status_code==204
+    assert http.get(f"/api/patients/{identifier}",headers=doctor1).status_code==200
+
+
+def test_patient_lists_physicians_and_grants_and_revokes_access(client):
+    http,engine=client
+    doctor1,doctor2=login(http),login(http,2)
+    identifier=http.post("/api/patients",headers=doctor1,json=payload()).json()["id"]
+    link_patient_account(engine, identifier)
+    patient=login(http,4)
+    listed=http.get("/api/paciente/medicos",headers=patient)
+    assert listed.status_code==200
+    assert [(item["id"],item["access"]) for item in listed.json()]==[(1,"creator"),(2,"none")]  # solo médicos
+    assert http.put("/api/paciente/medicos/2",headers=patient).status_code==204
+    assert http.put("/api/paciente/medicos/2",headers=patient).status_code==204  # repetir no duplica
+    assert [item["access"] for item in http.get("/api/paciente/medicos",headers=patient).json()]==["creator","granted"]
+    assert http.get(f"/api/patients/{identifier}",headers=doctor2).status_code==200
+    assert http.delete("/api/paciente/medicos/2",headers=patient).status_code==204
+    assert http.get(f"/api/patients/{identifier}",headers=doctor2).status_code==404
+    revoke_creator=http.delete("/api/paciente/medicos/1",headers=patient)
+    assert revoke_creator.status_code==409
+    assert revoke_creator.json()["detail"]=="No podés quitarle el acceso al médico que te dio de alta."
+    assert http.get(f"/api/patients/{identifier}",headers=doctor1).status_code==200
+    assert http.put("/api/paciente/medicos/3",headers=patient).status_code==404  # el gerente no es médico tratante
+    assert http.put("/api/paciente/medicos/999",headers=patient).status_code==404
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(PatientPhysicianAccess))==0
+
+
+def test_only_a_patient_with_a_clinical_record_manages_access(client):
+    http,_=client
+    assert http.get("/api/paciente/medicos").status_code==401
+    assert http.get("/api/paciente/medicos",headers=login(http)).status_code==403
+    without_record=http.get("/api/paciente/medicos",headers=login(http,4))
+    assert without_record.status_code==404
+    assert without_record.json()["detail"]=="Tu cuenta no tiene una ficha de paciente asociada."
 
 
 def test_preview_and_invalid_multiple_selection_do_not_persist(client):

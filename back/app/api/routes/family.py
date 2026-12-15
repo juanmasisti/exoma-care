@@ -5,10 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 from sqlalchemy.orm import Session
 
-from app.api.catalog_dependencies import require_roles
+from app.api.patient_access import patient_access
 from app.api.dependencies import get_database_session
 from app.domain.entities.family import FamilyMemberData
-from app.domain.entities.roles import UserRole
 from app.domain.entities.user import AuthenticatedUser
 from app.domain.interfaces.family_repository import FamilyConflict
 from app.infrastructure.repositories.sqlalchemy_family_repository import SQLAlchemyFamilyRepository
@@ -17,7 +16,6 @@ from app.infrastructure.repositories.sqlalchemy_pathology_repository import SQLA
 from app.use_cases.family import PatientFamilyService
 
 router = APIRouter(prefix="/api/patients/{patient_id}/family", tags=["información familiar"])
-physician = require_roles(UserRole.TREATING_PHYSICIAN)
 
 
 def get_service(session: Session = Depends(get_database_session)):
@@ -66,7 +64,7 @@ def translate_error(exc):
 
 
 @router.get("", response_model=FamilyResponse)
-def get_family(patient_id: PositiveInt, _actor: AuthenticatedUser = Depends(physician), service: PatientFamilyService = Depends(get_service)):
+def get_family(patient_id: PositiveInt, _actor: AuthenticatedUser = Depends(patient_access), service: PatientFamilyService = Depends(get_service)):
     try:
         return service.get(patient_id)
     except LookupError as exc:
@@ -74,7 +72,7 @@ def get_family(patient_id: PositiveInt, _actor: AuthenticatedUser = Depends(phys
 
 
 @router.get("/history")
-def family_history(patient_id: PositiveInt, _actor: AuthenticatedUser = Depends(physician), service: PatientFamilyService = Depends(get_service)):
+def family_history(patient_id: PositiveInt, _actor: AuthenticatedUser = Depends(patient_access), service: PatientFamilyService = Depends(get_service)):
     try:
         return service.history(patient_id)
     except LookupError as exc:
@@ -82,7 +80,7 @@ def family_history(patient_id: PositiveInt, _actor: AuthenticatedUser = Depends(
 
 
 @router.put("", response_model=FamilyResponse)
-def save_family(patient_id: PositiveInt, body: FamilyUpdateRequest, actor: AuthenticatedUser = Depends(physician), service: PatientFamilyService = Depends(get_service)):
+def save_family(patient_id: PositiveInt, body: FamilyUpdateRequest, actor: AuthenticatedUser = Depends(patient_access), service: PatientFamilyService = Depends(get_service)):
     try:
         return service.save(patient_id, body.version, [m.to_domain() for m in body.members], actor.id)
     except (ValueError, LookupError) as exc:

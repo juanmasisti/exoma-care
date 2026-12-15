@@ -33,10 +33,10 @@ test('la pantalla dice SIMULACIÓN, aparece en el menú del administrativo y lis
   assert.equal(button('Enviar aviso').disabled, true)
 })
 
-test('con poco volumen dice que hay que repetir la extracción y saca el estudio de la lista', async () => {
+test('con poco volumen la muestra igual queda lista para retirar y el estudio sale de la lista', async () => {
   await sendNotice('1.9')
   assert.deepEqual(calls.find((call) => call.method === 'post').data, { study_code: 'EST-000007', volume_ml: '1.9' })
-  assert.match(container.querySelector('[role="status"]').textContent, /Hay que repetir la extracción.*EST-000007/)
+  assert.match(container.querySelector('[role="status"]').textContent, /Muestra lista para retirar.*EST-000007/)
   assert.match(container.textContent, /No hay turnos reservados esperando el aviso/)
 })
 

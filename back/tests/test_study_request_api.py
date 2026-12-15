@@ -264,6 +264,12 @@ def test_coupon_assignment_and_retired_simulated_payment(client):
     assert batch.status_code == 201
     code = batch.json()[0]["code"]
     assert client.post(f"/api/cupones/{code}/asignar-medico", json={"medico_id": 10}, headers=manager).status_code == 200
+    # Sin acceso a la ficha, como si el paciente no existiera.
+    client_repo["repo"].s["patients"][1]["created_by"] = 99
+    denied = client.post(f"/api/cupones/{code}/asignar-paciente", json={"patient_id": 1}, headers=physician)
+    assert denied.status_code == 404
+    assert denied.json()["detail"] == "El paciente no existe o no está disponible para tu perfil."
+    client_repo["repo"].s["patients"][1]["granted_physicians"] = {10}
     assert client.post(f"/api/cupones/{code}/asignar-paciente", json={"patient_id": 1}, headers=physician).status_code == 200
     assert [c["code"] for c in client.get("/api/cupones", headers=patient).json()] == [code]
 

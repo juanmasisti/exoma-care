@@ -52,7 +52,7 @@ def sample_of(engine, study_id):
         return sample.volume_ml, sample.status, sample.is_current, appointment.status
 
 
-@pytest.mark.parametrize("volume", ["2.0", "1.9"])
+@pytest.mark.parametrize("volume", ["2.0", "0.5"])
 def test_simulated_notice_gives_the_same_result_as_the_webhook(demo, volume):
     http, engine, notifier = demo
     book(http, PAID)
@@ -64,10 +64,8 @@ def test_simulated_notice_gives_the_same_result_as_the_webhook(demo, volume):
     assert without_id(simulated.json()) == without_id(by_bot.json())
     assert sample_of(engine, AUTHORIZED) == sample_of(engine, PAID)
     assert study_status(engine, AUTHORIZED) == study_status(engine, PAID)
-    # Mismo aviso de remuestreo (solo con menos de 2 ml), cada uno para su estudio.
-    motivos = {study_id: motivo for study_id, motivo in notifier.calls}
-    assert motivos.get(AUTHORIZED) == motivos.get(PAID)
-    assert len(notifier.calls) == (2 if volume == "1.9" else 0)
+    # El volumen ya no descarta la muestra: ninguno de los dos avisa un remuestreo.
+    assert notifier.calls == []
     with Session(engine) as session:
         notice = session.scalars(select(ExtractionNoticeModel).where(ExtractionNoticeModel.external_id != "bot-1")).one()
     assert notice.external_id.startswith("sim-")

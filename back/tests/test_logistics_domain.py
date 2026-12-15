@@ -7,7 +7,7 @@ from app.domain.entities.logistics import (
     SAMPLE_TRANSITIONS, TIMEZONE, AppointmentStatus, DailyRouteStatus, SampleSetStatus, SampleStatus, _easter,
     available_slots, can_change_appointment, can_change_route, can_change_sample, can_change_sample_set, daily_slots,
     fixed_national_holidays, initial_sample_status, is_urgent_pompe, is_valid_pickup_time, is_valid_slot,
-    next_stop_sequence, sample_is_usable, sample_set_must_close, study_code, study_id_from_code,
+    next_stop_sequence, sample_set_must_close, study_code, study_id_from_code,
 )
 
 MONDAY = date(2026, 11, 2)
@@ -97,19 +97,21 @@ def test_study_id_from_invalid_code_is_none(code):
     assert study_id_from_code(code) is None
 
 
-@pytest.mark.parametrize("volume, usable", [("1.9", False), ("1.99", False), ("2.0", True), ("2", True), ("5.5", True)])
-def test_sample_needs_at_least_2_ml(volume, usable):
-    assert sample_is_usable(Decimal(volume)) is usable
+@pytest.mark.parametrize("volume", ["0.5", "1.9", "2.0", "5.5"])
+def test_every_sample_is_born_ready_for_pickup_whatever_its_volume(volume):
+    assert initial_sample_status(Decimal(volume)) is SampleStatus.READY_FOR_PICKUP
 
 
-@pytest.mark.parametrize("volume, status", [("1.9", SampleStatus.DISCARDED), ("2.0", SampleStatus.READY_FOR_PICKUP)])
-def test_sample_is_born_ready_or_discarded_by_volume(volume, status):
-    assert initial_sample_status(Decimal(volume)) is status
-
-
-def test_being_born_discarded_is_not_a_transition():
-    # Nace descartada (caso 1.9 de arriba) sin pasar por una transición, y de descartada no se sale.
+def test_a_discarded_sample_never_comes_back():
     assert SampleStatus.DISCARDED not in SAMPLE_TRANSITIONS
+
+
+@pytest.mark.parametrize("status, allowed", [
+    (SampleStatus.READY_FOR_PICKUP, True), (SampleStatus.WITH_TRANSPORTER, False), (SampleStatus.RECEIVED, True),
+    (SampleStatus.IN_SAMPLE_SET, False), (SampleStatus.IN_TRANSIT_TO_SEQUENCING_LAB, True),
+])
+def test_quality_resample_is_allowed_only_outside_the_transporter_and_the_sample_set(status, allowed):
+    assert can_change_sample(status, SampleStatus.DISCARDED) is allowed
 
 
 def test_sample_moves_forward_in_order():

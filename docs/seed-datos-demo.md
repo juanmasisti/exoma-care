@@ -23,7 +23,7 @@ Para una carga parcial, agregar su nombre:
 | Opción | Datos |
 | --- | --- |
 | `users` | Seis cuentas iniciales. |
-| `patients` | Ficha básica del paciente, vinculada a su cuenta previamente creada. |
+| `patients` | Ficha básica del paciente, vinculada a su cuenta previamente creada y dada de alta por la médica DEMO (`dra.maria.gomez`), que es quien accede a su historia clínica. |
 | `catalog` | Cinco patologías con criterios SNOMED versionados. |
 | `logistics` | Centros, feriados, turnos, muestras y lotes; requiere cuentas y paciente. |
 | `studies` | Estudios del paciente en distintos estados. |

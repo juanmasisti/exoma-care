@@ -34,7 +34,12 @@ class SQLAlchemySampleRepository:
         if row is None:
             return None
         payload, sample_id, volume_ml = row
-        return {"payload": payload, "sample_id": sample_id, "volume_ml": volume_ml}
+        initial_status = self.session.scalar(
+            select(SampleEventModel.to_status)
+            .where(SampleEventModel.sample_id == sample_id, SampleEventModel.from_status.is_(None))
+            .order_by(SampleEventModel.id).limit(1)
+        )
+        return {"payload": payload, "sample_id": sample_id, "volume_ml": volume_ml, "initial_status": initial_status}
 
     def add_notice(self, external_id: str, payload: dict, received_at: datetime) -> int:
         notice = ExtractionNoticeModel(external_id=external_id, payload=payload, received_at=received_at)

@@ -223,7 +223,7 @@ def test_migration_history_has_one_unique_head_after_logistics_and_family_integr
     from alembic.script import ScriptDirectory
     config=Config(str(Path(__file__).resolve().parents[1]/"alembic.ini"))
     scripts=ScriptDirectory.from_config(config)
-    assert scripts.get_heads()==["0028"]
+    assert scripts.get_heads()==["0029"]
     assert scripts.get_revision("0004").path.endswith("0004_extraction_centers.py")
     assert scripts.get_revision("0005").down_revision=="0004"
     assert scripts.get_revision("0006").down_revision=="0005"
@@ -310,7 +310,7 @@ def test_patient_snapshot_migration_is_safe_when_column_already_exists(tmp_path,
     command.upgrade(config, "head")
 
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0028"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0029"
         assert connection.scalar(
             text("SELECT patient_snapshot FROM studies WHERE id = 1")
         ) == '{"clinical_summary":"Conservar"}'

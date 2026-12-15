@@ -5,13 +5,14 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, PositiveInt
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_database_session, get_enviar_notificacion_use_case, get_notification_service
-from app.api.logistics_dependencies import patient
+from app.api.logistics_dependencies import lab_administrator, patient
 from app.api.routes.extraction_centers import get_clock
 from app.config import get_settings
+from app.domain.entities.study import StudyStatus
 from app.domain.entities.user import AuthenticatedUser
 from app.infrastructure.email_resample_notifier import EmailResampleNotifier
 from app.infrastructure.repositories.sqlalchemy_appointment_repository import SQLAlchemyAppointmentRepository
@@ -55,6 +56,8 @@ def http_errors():
         raise HTTPException(404, detail=str(exc)) from exc
     except Conflict as exc:
         raise HTTPException(409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
 
 
 class ExtractionNoticeRequest(BaseModel):
@@ -63,6 +66,16 @@ class ExtractionNoticeRequest(BaseModel):
     study_code: StudyCode
     volume_ml: VolumeMl
     taken_at: AwareDatetime
+
+
+class QualityResampleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    motivo: Annotated[str, Field(min_length=1, max_length=500)]
+
+
+class QualityResampleResponse(BaseModel):
+    study_id: int
+    study_status: str
 
 
 class ExtractionNoticeResponse(BaseModel):
@@ -122,3 +135,13 @@ def study_tracking(study_id: int, user: AuthenticatedUser = Depends(patient),
                    service: ExtractionService = Depends(get_service)):
     with http_errors():
         return service.seguimiento(user.id, study_id)
+
+
+@router.post("/solicitudes-estudio/{study_id}/muestras/remuestreo", response_model=QualityResampleResponse)
+def request_quality_resample(study_id: PositiveInt, body: QualityResampleRequest,
+                             actor: AuthenticatedUser = Depends(lab_administrator),
+                             service: ExtractionService = Depends(get_service), now: datetime = Depends(get_clock)):
+    """El laboratorio informa por fuera que la muestra no tiene calidad: el administrativo pide el remuestreo."""
+    with http_errors():
+        service.solicitar_remuestreo(study_id, body.motivo, now, actor.id)
+    return {"study_id": study_id, "study_status": StudyStatus.RESAMPLE_REQUIRED.value}
