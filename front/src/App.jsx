@@ -13,6 +13,7 @@ import UsersDashboard from './features/admin/UsersDashboard.jsx'
 import DiaExtraccion from './features/logistica/turnos/DiaExtraccion.jsx'
 import Seguimiento from './features/logistica/turnos/Seguimiento.jsx'
 import MisTurnos from './features/logistica/turnos/MisTurnos.jsx'
+import MedicosConAcceso from './features/pacientes/medicos/MedicosConAcceso.jsx'
 import SimularAviso from './features/logistica/simulador/SimularAviso.jsx'
 import { TRANSPORT_ROLES } from './features/logistica/roles.js'
 import Transportista from './features/logistica/transportista/Transportista.jsx'
@@ -70,6 +71,7 @@ function App() {
       ? <UsersDashboard session={session} /> : <Navigate to={home} replace />} />
     <Route path="/paciente/consultas" element={patientPortalPage(<PatientChat key={session?.access_token} session={session} />)} />
     <Route path="/paciente/turnos" element={patientPortalPage(<MisTurnos session={session} />)} />
+    <Route path="/paciente/medicos" element={patientPortalPage(<MedicosConAcceso session={session} />)} />
     <Route path="/paciente/estudios/:studyId/turno" element={patientPortalPage(<DiaExtraccion session={session} />)} />
     <Route path="/paciente/estudios/:studyId/seguimiento" element={patientPortalPage(<Seguimiento session={session} />)} />
     <Route path="*" element={<Navigate to={home} replace />} />
