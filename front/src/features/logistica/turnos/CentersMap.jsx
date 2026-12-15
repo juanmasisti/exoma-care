@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { TILE_OPTIONS, TILE_URL } from '../mapTiles.js'
 
 const MARKER = { radius: 8, color: '#4f46e5', weight: 2, fillColor: '#fff', fillOpacity: 1 }
 const SELECTED = { radius: 11, color: '#4338ca', weight: 3, fillColor: '#4f46e5', fillOpacity: 1 }
@@ -22,9 +23,7 @@ export default function CentersMap({ centers, centerId, onChoose }) {
     Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]).then(([{ default: L }]) => {
       if (!active) return
       map = L.map(element.current)
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map)
+      L.tileLayer(TILE_URL, TILE_OPTIONS).addTo(map)
       for (const center of centers) {
         created.set(center.id, L.circleMarker([center.latitude, center.longitude], MARKER)
           .bindTooltip(center.name).on('click', () => choose.current(center.id)).addTo(map))

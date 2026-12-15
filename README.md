@@ -55,6 +55,7 @@ Para actualizar solo el esquema, ejecutar `python -m alembic upgrade head` desde
 
 ## Documentación
 
+- [Arquitectura](docs/arquitectura.md): capas, datos, integraciones y decisiones transversales.
 - [Frontend](front/README.md) y [backend](back/README.md).
 - [Datos y cuentas de demo](docs/seed-datos-demo.md).
 - [Pacientes e historia clínica](docs/pacientes-clinica.md), [catálogo](docs/catalogo-patologias.md) e [integraciones clínicas](docs/integraciones-clinicas.md).

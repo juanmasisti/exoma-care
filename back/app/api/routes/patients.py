@@ -1,4 +1,5 @@
 import secrets
+from collections.abc import Callable
 from datetime import date, datetime
 from typing import Literal
 
@@ -8,6 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.api.catalog_dependencies import require_roles
 from app.api.dependencies import get_database_session, get_enviar_notificacion_use_case
+from app.api.study_dependencies import get_study_request_service_factory
+from app.api.study_http import HANDLED_ERRORS, to_http_error
 from app.domain.dtos.notification_dto import NotificacionInput
 from app.domain.entities.clinical_patient import PatientData
 from app.domain.entities.roles import UserRole
@@ -18,6 +21,7 @@ from app.infrastructure.repositories.sqlalchemy_pathology_repository import SQLA
 from app.infrastructure.external_services.errors import ExternalServiceError
 from app.use_cases.patients import ClinicalValidationError, PatientClinicalService
 from app.use_cases.notifications import EnviarNotificacionUseCase
+from app.use_cases.study_requests import StudyRequestService
 
 router = APIRouter(prefix="/api/patients", tags=["pacientes e información clínica"])
 physician = require_roles(UserRole.TREATING_PHYSICIAN)
@@ -42,7 +46,7 @@ class PatientRequest(BaseModel):
     symptom_ids: list[PositiveInt] = Field(default_factory=list, max_length=100)
 
     def to_domain(self):
-        data = self.model_dump(exclude={"version"})
+        data = self.model_dump(exclude={"version", "initial_study"})
         data["pathology_ids"] = tuple(data["pathology_ids"])
         data["symptom_ids"] = tuple(data["symptom_ids"])
         return PatientData(**data)
@@ -50,6 +54,18 @@ class PatientRequest(BaseModel):
 
 class PatientUpdateRequest(PatientRequest):
     version: PositiveInt
+
+
+class InitialStudyRequest(BaseModel):
+    """Solicitud de estudio que la médica carga junto con el alta del paciente (primera consulta)."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    pathology_codes: list[str] = Field(min_length=1, max_length=20)
+    additional_genes: list[str] = Field(default_factory=list, max_length=200)
+    include_secondary_findings: bool = False
+
+
+class PatientCreateRequest(PatientRequest):
+    initial_study: InitialStudyRequest | None = None
 
 
 class PatientSummary(BaseModel):
@@ -94,6 +110,7 @@ class PatientResponse(BaseModel):
     created_at: datetime | None
     updated_at: datetime | None
     clinical_record_complete: bool
+    initial_study_id: int | None = None
 
 
 class EvaluationResponse(BaseModel):
@@ -127,39 +144,81 @@ def evaluate_patient(body: PatientRequest, _actor: AuthenticatedUser = Depends(p
 
 
 @router.post("", response_model=PatientResponse, status_code=201)
-async def create_patient(body: PatientRequest, actor: AuthenticatedUser = Depends(physician),
+async def create_patient(body: PatientCreateRequest, actor: AuthenticatedUser = Depends(physician),
                          service: PatientClinicalService = Depends(get_service),
+                         study_service: Callable[[], StudyRequestService] = Depends(get_study_request_service_factory),
+                         session: Session = Depends(get_database_session),
                          notifications: EnviarNotificacionUseCase = Depends(get_enviar_notificacion_use_case)):
     temporary_password = secrets.token_urlsafe(18)
+    initial = body.initial_study
+    prepared = None
+    studies = study_service() if initial is not None else None
+    if initial is not None:
+        # Se valida la ficha y se consulta Apigen antes de escribir: si algo falla, no queda nada guardado.
+        try:
+            _, evaluation = service.evaluate(body.to_domain())
+            if not evaluation["valid"]:
+                raise ClinicalValidationError(evaluation["results"])
+        except (ValueError, LookupError) as exc:
+            clinical_error(exc)
+        try:
+            prepared = await studies.preparar_estudio(initial.pathology_codes, initial.additional_genes)
+        except HANDLED_ERRORS as exc:
+            raise to_http_error(exc) from exc
+    # Paciente, cuenta, estudio inicial y correo de credenciales van juntos: todo se guarda sin confirmar,
+    # se envía el correo y recién entonces se hace el commit. Si el correo falla no queda nada guardado y
+    # la médica puede reintentar el alta con el mismo DNI y email.
     try:
-        patient = service.save(
-            body.to_domain(), actor.id, None, account_password=temporary_password
-        )
+        patient = service.save(body.to_domain(), actor.id, None, account_password=temporary_password, commit=False)
     except (ValueError, LookupError) as exc:
+        session.rollback()
         clinical_error(exc)
-    message = (
-        f"Hola {patient['first_name']},\n\n"
-        "Se creó tu cuenta de acceso al portal de Exoma Care.\n"
-        f"Usuario: {patient['email']}\n"
-        f"Contraseña temporal: {temporary_password}\n\n"
-        "Iniciá sesión con estas credenciales. En el primer ingreso vas a tener "
-        "que elegir una contraseña nueva."
-    )
     try:
-        await notifications.execute(
-            NotificacionInput(
-                asunto="Tus credenciales de acceso a Exoma Care",
-                mensaje=message,
-                destinatarios=[patient["email"]],
-                idempotency_key=f"patient-{patient['id']}-initial-credentials",
-                referencia=str(patient["id"]),
+        patient["initial_study_id"] = None
+        if prepared is not None:
+            pathologies, genes, pathology_genes = prepared
+            study = studies.crear_preparado(
+                physician_id=actor.id,
+                patient_id=patient["id"],
+                pathologies=pathologies,
+                genes=genes,
+                pathology_genes=pathology_genes,
+                include_secondary_findings=initial.include_secondary_findings,
+                commit=False,
             )
+            patient["initial_study_id"] = study["id"]
+        message = (
+            f"Hola {patient['first_name']},\n\n"
+            "Se creó tu cuenta de acceso al portal de Exoma Care.\n"
+            f"Usuario: {patient['email']}\n"
+            f"Contraseña temporal: {temporary_password}\n\n"
+            "Iniciá sesión con estas credenciales. En el primer ingreso vas a tener "
+            "que elegir una contraseña nueva."
         )
-    except ExternalServiceError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="La cuenta fue creada, pero no se pudo enviar el correo de acceso.",
-        ) from exc
+        try:
+            await notifications.execute(
+                NotificacionInput(
+                    asunto="Tus credenciales de acceso a Exoma Care",
+                    mensaje=message,
+                    destinatarios=[patient["email"]],
+                    # Única por alta: el id de un paciente borrado se reutiliza y el servicio de avisos
+                    # rechaza (409) una clave repetida con otro contenido.
+                    idempotency_key=f"patient-{patient['id']}-initial-credentials-{secrets.token_hex(8)}",
+                    referencia=str(patient["id"]),
+                )
+            )
+        except ExternalServiceError as exc:
+            session.rollback()
+            raise HTTPException(
+                status_code=503,
+                detail="No se pudo enviar el correo de acceso. No se guardó el paciente; probá de nuevo.",
+            ) from exc
+        session.commit()
+    except HTTPException:
+        raise
+    except Exception:
+        session.rollback()
+        raise
     return patient
 
 

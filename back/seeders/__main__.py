@@ -6,7 +6,7 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 
-from seeders import catalog, concepts, logistics, patients, studies, users
+from seeders import catalog, concepts, indicadores_estudios, logistics, patients, studies, users
 
 SEEDERS = {
     "users": users.seed,
@@ -15,6 +15,7 @@ SEEDERS = {
     "concepts": concepts.seed,
     "logistics": logistics.seed,
     "studies": studies.seed,
+    "indicadores": indicadores_estudios.seed,
 }
 
 
@@ -49,6 +50,7 @@ def main() -> None:
         ("catalog", catalog.seed),
         ("logistics", logistics.seed),
         ("studies", studies.seed),
+        ("indicadores", indicadores_estudios.seed),
     ] if args.target == "all" else [
         (args.target, SEEDERS[args.target])
     ]

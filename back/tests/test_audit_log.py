@@ -157,11 +157,13 @@ def test_an_insert_statement_without_returning_is_refused(client):
 
 def test_unaudited_tables_are_not_recorded(client):
     _http, engine = client
-    from app.infrastructure.database.study_models import StudyModel
+    # studies se audita desde el warehouse (tiempos por etapa); users sigue sin auditarse.
+    from app.infrastructure.database.models import Usuario
+    before = len(entries(engine))  # el armado de la prueba crea estudios, que sí se auditan
     with Session(engine) as session:
-        session.execute(update(StudyModel).where(StudyModel.id == PAID).values(status="autorizado"))
+        session.execute(update(Usuario).where(Usuario.id == ADMIN).values(phone="111"))
         session.commit()
-    assert entries(engine) == []
+    assert len(entries(engine)) == before
 
 
 def test_sensitive_fields_are_dropped():

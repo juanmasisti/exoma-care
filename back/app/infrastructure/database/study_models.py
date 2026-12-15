@@ -29,6 +29,7 @@ class StudyModel(Base):
             "status IN (" + ", ".join(f"'{status}'" for status in STUDY_STATUSES) + ")",
             name="ck_studies_status_valid",
         ),
+        {"sqlite_autoincrement": True},  # ids sin reutilizar: van en claves de idempotencia (migración 0026)
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

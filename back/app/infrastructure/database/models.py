@@ -11,6 +11,7 @@ from app.infrastructure.database.session import Base
 
 class Usuario(Base):
     __tablename__ = "users"
+    __table_args__ = {"sqlite_autoincrement": True}  # ids sin reutilizar: van en claves de idempotencia (migración 0026)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(255), unique=True, index=True)
@@ -38,6 +39,7 @@ class Usuario(Base):
 
 class Paciente(Base):
     __tablename__ = "patients"
+    __table_args__ = {"sqlite_autoincrement": True}  # ids sin reutilizar: van en claves de idempotencia (migración 0026)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     dni: Mapped[str] = mapped_column(String(30), unique=True, index=True)

@@ -27,6 +27,7 @@ Para una carga parcial, agregar su nombre:
 | `catalog` | Cinco patologías con criterios SNOMED versionados. |
 | `logistics` | Centros, feriados, turnos, muestras y lotes; requiere cuentas y paciente. |
 | `studies` | Estudios del paciente en distintos estados. |
+| `indicadores` | Seis meses de estudios, presupuestos, coberturas y pagos DEMO para los indicadores (pacientes con DNI 46000001 en adelante y tres médicos DEMO sin acceso). Después correr `python -m etl`. |
 | `concepts` | Cuatro síntomas ficticios DEMO. Es opcional y **no se incluye en all**. |
 
 Estas opciones aplican migraciones primero. `catalog-upgrade` es una operación separada.
@@ -134,3 +135,7 @@ El seed no genera API keys, credenciales externas, tarjetas ni URLs de túneles.
 ## Referencias
 
 El orden de carga está en [seeders/__main__.py](../back/seeders/__main__.py). Las implementaciones están en [users.py](../back/seeders/users.py), [patients.py](../back/seeders/patients.py), [clinical_catalog.py](../back/seeders/clinical_catalog.py), [logistics.py](../back/seeders/logistics.py) y [studies.py](../back/seeders/studies.py).
+
+## Borrar datos de demo e ids
+
+Desde la migración 0026, `users`, `patients`, `studies` y `samples` usan `AUTOINCREMENT` en SQLite: un id borrado no se vuelve a dar. Antes, borrar los últimos pacientes o estudios hacía que el siguiente repitiera el id, y como esos ids van en las claves de idempotencia de los avisos (`resultado-{id}-aviso`, `estudio-{id}-habilitado-...`), el servicio de notificaciones respondía 409 ("Idempotency-Key utilizada con otro contenido"). Si se borran filas en una base anterior a la 0026, conviene migrarla y llevar el contador por encima del id más alto que se haya usado: `UPDATE sqlite_sequence SET seq = 100 WHERE name IN ('patients', 'studies')`.
