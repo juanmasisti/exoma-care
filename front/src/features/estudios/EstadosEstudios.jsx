@@ -136,6 +136,8 @@ function SampleStatusForm({ study, onStudyStatus }) {
   function resampled(result) {
     onStudyStatus(result.study_status)
     setSuccess('Se pidió el remuestreo: el estudio quedó en "Requiere remuestreo" y se avisó al paciente.')
+    // Se oculta el botón ya, sin esperar la recarga: la muestra quedó descartada.
+    setSamples((current) => current.map((sample) => (sample.is_current ? { ...sample, is_current: false, status: 'discarded' } : sample)))
     setReload((value) => value + 1)
   }
 

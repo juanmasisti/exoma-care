@@ -24,7 +24,7 @@ class PhysicianAccessResponse(BaseModel):
     name: str
     specialty: str | None
     license_number: str | None
-    access: Literal["creator", "granted", "none"]
+    access: Literal["creator", "granted", "none", "open"]
 
 
 def http_error(exc: Exception) -> HTTPException:

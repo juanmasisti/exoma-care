@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 from app.domain.entities.logistics import (
-    AppointmentStatus, SampleStatus, can_change_sample, initial_sample_status, study_code,
+    QUALITY_RESAMPLE_STATUSES, AppointmentStatus, SampleStatus, can_change_sample, initial_sample_status, study_code,
     study_id_from_code,
 )
 from app.domain.entities.study import BIOINFORMATICS_STATUSES, StudyStatus
@@ -18,7 +18,8 @@ logger = logging.getLogger(__name__)
 READY_FOR_PICKUP = StudyStatus.READY_FOR_PICKUP
 REQUIRES_RESAMPLE = StudyStatus.RESAMPLE_REQUIRED
 # Estado del estudio que deja una muestra recién creada, según el estado con el que nace.
-STUDY_STATUS_FOR_NEW_SAMPLE = {SampleStatus.READY_FOR_PICKUP: READY_FOR_PICKUP}
+# DISCARDED solo para repetir avisos viejos: antes una muestra con poco volumen nacía descartada.
+STUDY_STATUS_FOR_NEW_SAMPLE = {SampleStatus.READY_FOR_PICKUP: READY_FOR_PICKUP, SampleStatus.DISCARDED: REQUIRES_RESAMPLE}
 
 
 # Etapa del seguimiento según dónde está la muestra vigente. received e in_sample_set son la
@@ -122,7 +123,7 @@ class ExtractionService:
         if self.samples.study_status(study_id) == RESULT_AVAILABLE_STATUS:
             raise Conflict("El estudio ya tiene el resultado disponible: no se puede remuestrear.")
         current = SampleStatus(sample["status"])
-        if not can_change_sample(current, SampleStatus.DISCARDED):
+        if current not in QUALITY_RESAMPLE_STATUSES or not can_change_sample(current, SampleStatus.DISCARDED):
             raise Conflict(f"No se puede remuestrear una muestra en estado {current.value}.")
         try:
             if not self.samples.discard(sample["id"], current.value, motivo):
@@ -175,7 +176,9 @@ class ExtractionService:
         if previous["payload"] != payload:
             logger.warning("Aviso de extracción %s repetido con otro contenido; se devuelve el resultado original.",
                            external_id)
-        return self._result(previous["sample_id"], initial_sample_status(previous["volume_ml"]))
+        initial = previous.get("initial_status")
+        status = SampleStatus(initial) if initial else initial_sample_status(previous["volume_ml"])
+        return self._result(previous["sample_id"], status)
 
     @staticmethod
     def _result(sample_id: int, status: SampleStatus) -> dict:

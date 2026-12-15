@@ -15,17 +15,19 @@ veían y editaban todas las fichas) ese permiso no tenía efecto.
   (`patients.created_by_physician_id`) y los médicos a los que el paciente les dio acceso.
 - El médico con acceso **ve y edita igual que el creador** y puede pedir estudios para ese paciente.
 - **Pacientes sin creador registrado** (cargados antes de guardar quién los dio de alta) siguen visibles para
-  todos los médicos, para no dejarlos sin médico.
+  todos los médicos mientras el paciente no elija ninguno («Mis médicos» los muestra como «Puede acceder» y lo
+  avisa). Cuando da acceso a uno, solo acceden los elegidos; si después los quita a todos, vuelve a quedar abierta.
 - **Sin acceso → 404** con el mismo mensaje que un paciente inexistente: no revela si la ficha existe.
 - Tabla `patient_physician_access (patient_id, physician_id, granted_at)`, migración `0029`, con CASCADE al
   borrar el paciente. La regla vive en un solo lugar: `SQLAlchemyPatientRepository.access_condition`; la usan
   el listado y la ficha (filtro existente `physician_scope`), la dependencia `patient_access` de familia y
-  familiograma, y el alta de solicitudes de estudio.
+  familiograma, el alta de solicitudes de estudio y la asignación de un cupón a un paciente.
 - **El paciente administra los accesos** en «Mis médicos» (`/paciente/medicos`):
-  - `GET /api/paciente/medicos`: médicos tratantes de la institución con `access` = `creator`, `granted` o `none`.
+  - `GET /api/paciente/medicos`: médicos tratantes de la institución con `access` = `creator`, `granted`, `none`
+    u `open` (ficha sin creador y sin médicos elegidos).
   - `PUT /api/paciente/medicos/{id}`: da acceso (204, idempotente; 404 si no es médico tratante).
   - `DELETE /api/paciente/medicos/{id}`: quita el acceso (204). Al creador no se le puede quitar (409).
-- El seed deja al paciente DEMO dado de alta por la médica DEMO.
+- El seed deja al paciente DEMO dado de alta por la médica DEMO (en una base ya sembrada lo completa si faltaba).
 
 ## Qué no cambia
 

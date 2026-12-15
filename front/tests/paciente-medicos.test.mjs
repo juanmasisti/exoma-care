@@ -49,6 +49,8 @@ beforeEach(() => {
       throw failure
     }
     if (['put', 'delete'].includes(config.method) && /^\/paciente\/medicos\/\d+$/.test(config.url)) {
+      const id = Number(config.url.split('/').at(-1))
+      physicians = physicians.map((item) => (item.id === id ? { ...item, access: config.method === 'put' ? 'granted' : 'none' } : item))
       return { data: '', status: 204, statusText: 'No Content', headers: {}, config }
     }
     throw new Error(`Petición inesperada: ${config.method} ${config.url}`)
@@ -89,13 +91,13 @@ test('dar y quitar acceso llama al back y actualiza la lista', async () => {
   await render()
   await act(async () => cardButton('Juan Pérez').click())
   await settle()
-  assert.deepEqual(requests.at(-1), { method: 'put', url: '/paciente/medicos/2' })
+  assert.deepEqual(requests.at(-2), { method: 'put', url: '/paciente/medicos/2' })
   assert.match(card('Juan Pérez').textContent, /Con acceso/)
   assert.match(container.querySelector('main [role="status"]').textContent, /Juan Pérez ya puede ver y editar tu historia clínica/)
 
   await act(async () => cardButton('Ana Ruiz').click())
   await settle()
-  assert.deepEqual(requests.at(-1), { method: 'delete', url: '/paciente/medicos/3' })
+  assert.deepEqual(requests.at(-2), { method: 'delete', url: '/paciente/medicos/3' })
   assert.match(card('Ana Ruiz').textContent, /Sin acceso/)
   assert.equal(cardButton('Ana Ruiz').textContent, 'Dar acceso')
 })
@@ -106,5 +108,16 @@ test('si el back rechaza el cambio se muestra el motivo y la lista no cambia', a
   await act(async () => cardButton('Ana Ruiz').click())
   await settle()
   assert.match(container.querySelector('main [role="alert"]').textContent, /No podés quitarle el acceso/)
+  assert.match(card('Ana Ruiz').textContent, /Con acceso/)
+})
+
+test('una ficha sin creador avisa que hoy la ven todos y permite elegir médicos', async () => {
+  physicians = physicians.filter((item) => item.access !== 'creator').map((item) => ({ ...item, access: 'open' }))
+  await render()
+  assert.match(container.textContent, /hoy la pueden ver todos los médicos/)
+  assert.match(card('Ana Ruiz').textContent, /Puede acceder/)
+  await act(async () => cardButton('Ana Ruiz').click())
+  await settle()
+  assert.deepEqual(requests.slice(-2), [{ method: 'put', url: '/paciente/medicos/3' }, { method: 'get', url: '/paciente/medicos' }])
   assert.match(card('Ana Ruiz').textContent, /Con acceso/)
 })

@@ -134,20 +134,19 @@ def test_admin_requests_a_quality_resample(extraction):
     assert len(notifier.calls) == 1
 
 
-@pytest.mark.parametrize("sample_status", ["received", "in_transit_to_sequencing_lab"])
-def test_quality_resample_from_the_central_lab_or_on_the_way_to_sequencing(extraction, sample_status):
+def test_quality_resample_from_the_central_lab(extraction):
     http, engine, _ = extraction
     book(http)
     notice(http, "2.5")
     with Session(engine) as session:
-        session.execute(SampleModel.__table__.update().values(status=sample_status))
+        session.execute(SampleModel.__table__.update().values(status="received"))
         session.commit()
     assert quality_resample(http).status_code == 200
     assert study_status(engine, PAID) == "requiere_remuestreo"
 
 
-@pytest.mark.parametrize("sample_status", ["with_transporter", "in_sample_set"])
-def test_quality_resample_is_rejected_with_the_transporter_or_in_a_sample_set(extraction, sample_status):
+@pytest.mark.parametrize("sample_status", ["with_transporter", "in_sample_set", "in_transit_to_sequencing_lab"])
+def test_quality_resample_is_rejected_with_the_transporter_or_once_in_a_sample_set(extraction, sample_status):
     http, engine, notifier = extraction
     book(http)
     notice(http, "2.5")
@@ -537,3 +536,20 @@ def test_my_trackings_permissions(extraction):
     http, _, _ = extraction
     assert http.get("/api/studies/tracking/mine").status_code == 401
     assert http.get("/api/studies/tracking/mine", headers=login(http, DOCTOR)).status_code == 403
+
+
+def test_repeated_legacy_notice_keeps_the_status_the_sample_was_born_with(extraction):
+    # Antes de quitar el mínimo de volumen una muestra con poco volumen nacía descartada: repetir ese aviso
+    # tiene que devolver lo mismo que la primera vez, no "lista para retirar".
+    http, engine, _ = extraction
+    book(http)
+    assert notice(http, "1.5").status_code == 201
+    with Session(engine) as session:
+        session.execute(SampleModel.__table__.update().values(status="discarded", is_current=False))
+        session.execute(SampleEventModel.__table__.update().where(SampleEventModel.from_status.is_(None))
+                        .values(to_status="discarded"))
+        session.commit()
+    repeated = notice(http, "1.5")
+    assert repeated.status_code == 200
+    assert repeated.json()["sample_status"] == "discarded"
+    assert repeated.json()["study_status"] == "requiere_remuestreo"

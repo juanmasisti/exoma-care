@@ -143,14 +143,25 @@ def test_a_physician_with_access_requests_a_study_like_the_creator(client):
         assert session.scalars(select(StudyModel.physician_id)).one()==2
 
 
-def test_patients_without_a_registered_creator_stay_visible_to_every_physician(client):
+def test_patients_without_a_registered_creator_stay_visible_until_the_patient_chooses(client):
     http,engine=client
-    identifier=http.post("/api/patients",headers=login(http),json=payload()).json()["id"]
+    doctor1,doctor2=login(http),login(http,2)
+    identifier=http.post("/api/patients",headers=doctor1,json=payload()).json()["id"]
     with Session(engine) as session:
         session.get(Paciente, identifier).created_by_physician_id=None
         session.commit()
-    assert http.get(f"/api/patients/{identifier}",headers=login(http,2)).status_code==200
-    assert http.get("/api/patients",headers=login(http,2)).json()["total"]==1
+    assert http.get(f"/api/patients/{identifier}",headers=doctor2).status_code==200
+    assert http.get("/api/patients",headers=doctor2).json()["total"]==1
+    link_patient_account(engine, identifier)
+    patient=login(http,4)
+    assert [item["access"] for item in http.get("/api/paciente/medicos",headers=patient).json()]==["open","open"]
+    # Al elegir un médico, la ficha deja de estar abierta: solo accede el elegido.
+    assert http.put("/api/paciente/medicos/2",headers=patient).status_code==204
+    assert [item["access"] for item in http.get("/api/paciente/medicos",headers=patient).json()]==["none","granted"]
+    assert http.get(f"/api/patients/{identifier}",headers=doctor2).status_code==200
+    assert http.get(f"/api/patients/{identifier}",headers=doctor1).status_code==404
+    assert http.delete("/api/paciente/medicos/2",headers=patient).status_code==204
+    assert http.get(f"/api/patients/{identifier}",headers=doctor1).status_code==200
 
 
 def test_patient_lists_physicians_and_grants_and_revokes_access(client):

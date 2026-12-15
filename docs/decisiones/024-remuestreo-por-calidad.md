@@ -19,9 +19,9 @@ entre el laboratorio y el administrativo es externa al sistema.
 - Reusa `ExtractionService.solicitar_remuestreo`: en una transacción descarta la muestra vigente (evento con
   actor y motivo), el estudio vuelve a `requiere_remuestreo` y después se avisa por mail al paciente y al
   médico (decisión 014). El paciente saca un turno nuevo **sin volver a pagar**; es el mismo estudio.
-- **Desde qué estado de la muestra:** `ready_for_pickup`, `received` o `in_transit_to_sequencing_lab`
-  (`SAMPLE_TRANSITIONS`). Con el transportista o **en un lote** no se permite (409): sacarla del lote dejaría
-  un lugar libre y no hace falta.
+- **Desde qué estado de la muestra:** `ready_for_pickup` o `received` (`QUALITY_RESAMPLE_STATUSES`). Con el
+  transportista, **en un lote** o ya en viaje al laboratorio de secuenciación (salió en un lote) no se permite
+  (409): sacarla del lote dejaría un lugar libre y no hace falta.
 - Un estudio con **resultado disponible** no se remuestrea (409).
 - Errores: 404 sin muestra vigente (también un segundo pedido seguido), 409 estado no permitido o la muestra
   cambió a la vez, 422 motivo inválido, 403 otro rol.
@@ -30,7 +30,8 @@ entre el laboratorio y el administrativo es externa al sistema.
 
 El cambio manual de estado de la muestra, pagos, turnos, lotes y el seguimiento del paciente (que ya muestra
 «Hay que repetir la extracción» con el motivo). Las muestras viejas descartadas por volumen conservan su
-historial; en el seguimiento se explican con un texto genérico.
+historial; en el seguimiento se explican con un texto genérico, y si el bot repite uno de esos avisos se responde
+el estado con el que nació la muestra (su primer evento), como la primera vez.
 
 ## Pruebas
 

@@ -5,7 +5,7 @@ import { errorMessage } from '../../../services/api.js'
 import { grantPhysicianAccess, listMyPhysicians, revokePhysicianAccess } from './api.js'
 import '../../logistica/turnos/turnos.css'
 
-const ACCESS_LABELS = { creator: 'Te dio de alta', granted: 'Con acceso', none: 'Sin acceso' }
+const ACCESS_LABELS = { creator: 'Te dio de alta', granted: 'Con acceso', none: 'Sin acceso', open: 'Puede acceder' }
 
 // El paciente elige qué médicos de la institución ven y editan su historia clínica, además del que lo dio
 // de alta (siempre tiene acceso). Sirve, por ejemplo, para cambiar de médico.
@@ -24,12 +24,12 @@ export default function MedicosConAcceso({ session }) {
   }, [retry])
 
   async function toggle(physician) {
-    const granting = physician.access === 'none'
+    const granting = physician.access !== 'granted'
     setBusyId(physician.id); setError(''); setNotice('')
     try {
       await (granting ? grantPhysicianAccess(physician.id) : revokePhysicianAccess(physician.id))
-      setPhysicians((current) => current.map((item) => (
-        item.id === physician.id ? { ...item, access: granting ? 'granted' : 'none' } : item)))
+      // Al elegir el primer médico, una ficha abierta deja de verse para el resto (y al quitar el último, se abre).
+      setPhysicians(await listMyPhysicians())
       setNotice(granting ? `${physician.name} ya puede ver y editar tu historia clínica.`
         : `${physician.name} ya no puede ver tu historia clínica.`)
     } catch (failure) {
@@ -46,6 +46,9 @@ export default function MedicosConAcceso({ session }) {
     {error && <div role="alert" className="turnos-error"><p>{error}</p>
       {!physicians && <button type="button" onClick={() => { setError(''); setRetry((n) => n + 1) }}>Reintentar</button>}</div>}
     {notice && <div role="status" className="turnos-note"><p>{notice}</p></div>}
+    {physicians?.some((physician) => physician.access === 'open') && <div className="turnos-note"><p>Tu historia clínica no
+      tiene un médico que te haya dado de alta registrado: hoy la pueden ver todos los médicos de la institución. Cuando
+      le des acceso a uno, solo podrán verla los médicos que elijas.</p></div>}
     {!physicians ? !error && <p role="status" className="turnos-loading">Cargando médicos...</p>
       : physicians.length === 0 ? <div className="turnos-card"><p className="turnos-empty">No hay médicos cargados en la institución.</p></div>
         : <ul className="turnos-list">{physicians.map((physician) => <li key={physician.id} className="turnos-card">
@@ -54,8 +57,8 @@ export default function MedicosConAcceso({ session }) {
           {(physician.specialty || physician.license_number) && <p className="turnos-empty">
             {[physician.specialty, physician.license_number && `Matrícula ${physician.license_number}`].filter(Boolean).join(' · ')}</p>}
           {physician.access !== 'creator' && <p><button type="button" disabled={busyId !== null} onClick={() => toggle(physician)}
-            className={physician.access === 'none' ? 'turnos-action' : undefined}>
-            {busyId === physician.id ? 'Guardando...' : physician.access === 'none' ? 'Dar acceso' : 'Quitar acceso'}</button></p>}
+            className={physician.access !== 'granted' ? 'turnos-action' : undefined}>
+            {busyId === physician.id ? 'Guardando...' : physician.access !== 'granted' ? 'Dar acceso' : 'Quitar acceso'}</button></p>}
         </li>)}</ul>}
   </section></ClinicalLayout>
 }

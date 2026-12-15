@@ -23,14 +23,17 @@ class SQLAlchemyPatientRepository:
 
     @staticmethod
     def access_condition(physician_id: int):
-        """Fichas que ve un médico: las que creó, las que el paciente le compartió y las sin creador.
+        """Fichas que ve un médico: las que creó, las que el paciente le compartió y las abiertas.
 
-        Sin creador quedan los pacientes cargados antes de registrar quién los dio de alta: siguen
-        visibles para todos los médicos, como hasta ahora, para no dejarlos huérfanos.
+        Abiertas son las fichas sin creador (pacientes cargados antes de registrar quién los dio de alta)
+        mientras el paciente no haya elegido médicos: siguen visibles para todos, como hasta ahora, para no
+        dejarlas huérfanas. Cuando el paciente da acceso a alguien, solo acceden los que eligió.
         """
         granted = exists().where(PatientPhysicianAccess.patient_id == Paciente.id,
                                  PatientPhysicianAccess.physician_id == physician_id)
-        return or_(Paciente.created_by_physician_id == physician_id, Paciente.created_by_physician_id.is_(None), granted)
+        any_grant = exists().where(PatientPhysicianAccess.patient_id == Paciente.id)
+        open_record = and_(Paciente.created_by_physician_id.is_(None), ~any_grant)
+        return or_(Paciente.created_by_physician_id == physician_id, open_record, granted)
 
     @classmethod
     def _scope(cls, statement, physician_scope):

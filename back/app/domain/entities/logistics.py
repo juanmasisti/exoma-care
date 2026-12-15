@@ -148,6 +148,11 @@ def initial_sample_status(volume_ml: Decimal) -> SampleStatus:
     return SampleStatus.READY_FOR_PICKUP
 
 
+# Estados de la muestra vigente desde los que se pide el remuestreo por falta de calidad: lista para retirar o
+# recibida en el laboratorio central. Con el transportista, en un lote o ya en viaje (salió en un lote), no.
+QUALITY_RESAMPLE_STATUSES = frozenset({SampleStatus.READY_FOR_PICKUP, SampleStatus.RECEIVED})
+
+
 class DailyRouteStatus(str, Enum):
     PENDING = "pending"
     ARRIVED = "arrived"

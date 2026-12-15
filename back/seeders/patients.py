@@ -9,12 +9,27 @@ DEMO_PATIENT_DNI = "45000001"
 DEMO_PHYSICIAN_USERNAME = "dra.maria.gomez"
 
 
+
+def _demo_physician_id(session) -> int | None:
+    return session.scalar(
+        select(UserModel.id).where(
+            UserModel.username == DEMO_PHYSICIAN_USERNAME,
+            UserModel.role == UserRole.TREATING_PHYSICIAN,
+        )
+    )
+
+
 def seed() -> int:
     with SessionLocal.begin() as session:
         patient = session.scalar(
             select(Paciente).where(Paciente.dni == DEMO_PATIENT_DNI)
         )
         if patient is not None:
+            # Bases sembradas antes de registrar el creador: se completa una sola vez, sin pisar otro médico.
+            if patient.created_by_physician_id is None and (physician_id := _demo_physician_id(session)):
+                patient.created_by_physician_id = physician_id
+                print(f"Paciente DEMO existente: DNI {DEMO_PATIENT_DNI}; se registró la médica DEMO como creadora.")
+                return 1
             print(f"Paciente DEMO existente: DNI {DEMO_PATIENT_DNI}; sin cambios.")
             return 0
 
@@ -28,12 +43,7 @@ def seed() -> int:
             print("Paciente DEMO: falta la cuenta de paciente; ejecutá users primero.")
             return 0
 
-        physician_id = session.scalar(
-            select(UserModel.id).where(
-                UserModel.username == DEMO_PHYSICIAN_USERNAME,
-                UserModel.role == UserRole.TREATING_PHYSICIAN,
-            )
-        )
+        physician_id = _demo_physician_id(session)
         session.add(
             Paciente(
                 dni=DEMO_PATIENT_DNI,

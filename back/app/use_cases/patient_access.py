@@ -5,7 +5,8 @@ siempre y no se puede quitar. Los estudios y resultados siguen limitados al méd
 """
 from datetime import datetime
 
-CREATOR, GRANTED, NONE = "creator", "granted", "none"
+# OPEN: ficha sin creador y sin médicos elegidos, que todos los médicos ven (ver access_condition).
+CREATOR, GRANTED, NONE, OPEN = "creator", "granted", "none", "open"
 
 
 class PatientAccessNotFound(LookupError):
@@ -29,8 +30,9 @@ class PatientAccessService:
     def list(self, user_id: int) -> list[dict]:
         patient = self._patient(user_id)
         granted = self.access.granted_ids(patient["id"])
+        without_choice = OPEN if patient["created_by_physician_id"] is None and not granted else NONE
         return [{**physician, "access": CREATOR if physician["id"] == patient["created_by_physician_id"]
-                 else GRANTED if physician["id"] in granted else NONE}
+                 else GRANTED if physician["id"] in granted else without_choice}
                 for physician in self.access.physicians()]
 
     def grant(self, user_id: int, physician_id: int, now: datetime) -> None:

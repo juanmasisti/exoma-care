@@ -114,8 +114,8 @@ class InMemoryStudyRequestRepository:
         patient = self.s["patients"].get(patient_id)
         if patient is None:
             return False
-        creator = patient.get("created_by")
-        return creator in (None, physician_id) or physician_id in patient.get("granted_physicians", ())
+        creator, granted = patient.get("created_by"), patient.get("granted_physicians", ())
+        return creator == physician_id or physician_id in granted or (creator is None and not granted)
 
     def patient_id_for_user(self, user_id: int) -> int | None:
         for patient_id, data in self.s["patients"].items():

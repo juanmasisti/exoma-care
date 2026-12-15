@@ -332,7 +332,7 @@ El laboratorio avisa por fuera que la muestra no sirve y el administrativo lo re
 Estudios** («Pedir remuestreo por falta de calidad», con motivo). `POST
 /api/solicitudes-estudio/{id}/muestras/remuestreo` `{"motivo": "..."}` (rol `lab_administrator`): descarta la
 muestra vigente, el estudio vuelve a `requiere_remuestreo` y se avisa por mail. Solo con la muestra lista para
-retirar, recibida o en viaje al laboratorio de secuenciación; no en lote ni con el transportista (409), ni con
+retirar o recibida; no con el transportista, en lote ni en viaje al laboratorio de secuenciación (409), ni con
 el resultado disponible (409). Sin muestra vigente, 404. Detalles en la
 [decisión 024](decisiones/024-remuestreo-por-calidad.md).
 
