@@ -64,6 +64,11 @@
 .est-dl dt { font-size: 10px; font-weight: 700; color: #64748b; letter-spacing: 1px; text-transform: uppercase; margin-top: 10px; }
 .est-dl dd { margin: 0; font-size: 13px; font-weight: 650; color: #0f172a; }
 .est-dl dd small { display: block; margin-top: 3px; font-size: 11px; font-weight: 400; color: #64748b; }
+.est-pathology-results { display: grid; gap: 12px; margin-top: 16px; }
+.est-pathology-result { padding: 16px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; }
+.est-pathology-result h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 7px; margin: 0 0 8px; color: #334155; font-size: 14px; }
+.est-pathology-result h3 small { color: #64748b; font-size: 10px; font-weight: 600; }
+.est-pathology-result .est-dl { gap: 2px; }
 .est-lines { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 12px; }
 .est-lines li { display: flex; justify-content: space-between; gap: 12px; color: #475569; }
 .est-lines li strong { color: #0f172a; }

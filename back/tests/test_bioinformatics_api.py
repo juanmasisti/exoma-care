@@ -62,7 +62,7 @@ class FakeStartStudy:
 
 
 class FakeSearchVariants:
-    async def execute(self, study_id, analyst_id, gen, hgvs_c, limit, offset):
+    async def execute(self, study_id, analyst_id, gen, hgvs_c, limit, offset, codigo_patologia=None):
         assert study_id == 8
         assert analyst_id == 1
         assert gen == "BRCA1"
@@ -106,6 +106,7 @@ class FakeStudyResult:
                 }
             ],
             "hallazgos_secundarios": [],
+            "observaciones": "Revisar <segregación>",
             "fecha_reevaluacion": "2027-11-15",
         }
 
@@ -203,7 +204,7 @@ def test_bioinformatics_routes_only_allow_bioinformatician(api_client):
         (
             "POST",
             "/api/bioinformatica/estudios/8/resultados",
-            {"codigo_patologia": "BRCA1", "variantes": []},
+            {"codigo_patologia": "BRCA1", "gen": "BRCA1", "variantes": []},
         ),
         ("POST", "/api/bioinformatica/estudios/8/reenviar-notificacion", None),
     )
@@ -246,6 +247,7 @@ def test_bioinformatics_routes_list_start_search_and_finalize(api_client):
         headers=headers,
         json={
             "codigo_patologia": "BRCA1",
+            "gen": "BRCA1",
             "variantes": [
                 {
                     "id": 9,
@@ -259,6 +261,13 @@ def test_bioinformatics_routes_list_start_search_and_finalize(api_client):
     )
     assert result.status_code == 200
     assert result.json()["status"] == "resultado_disponible"
+
+    missing_gene = api_client.post(
+        "/api/bioinformatica/estudios/8/resultados",
+        headers=headers,
+        json={"codigo_patologia": "BRCA1", "variantes": []},
+    )
+    assert missing_gene.status_code == 422
 
 
 def test_bioinformatics_history_returns_database_studies_and_supports_search(api_client):
@@ -313,6 +322,7 @@ def test_study_result_can_be_downloaded_as_safe_svg(api_client):
     assert "<svg " in response.text
     assert "Paciente &lt;Demo&gt;" in response.text
     assert "BRCA1 - c.1A&gt;G - vus" in response.text
+    assert "Revisar &lt;segregación&gt;" in response.text
     patient_response = api_client.get(path, headers=auth_headers(2))
     assert patient_response.status_code == 200
     assert patient_response.headers["content-type"].startswith("image/svg+xml")

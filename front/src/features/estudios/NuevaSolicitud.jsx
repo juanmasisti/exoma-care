@@ -78,8 +78,8 @@ export default function NuevaSolicitud({ session }) {
     setSubmitting(true); setError('')
     try {
       const created = reanalysis
-        ? await requestReanalysis(studyId, { pathology_codes: codes, additional_genes: extras, include_secondary_findings: secondary })
-        : await createStudyRequest({ patient_id: patient.id, pathology_codes: codes, additional_genes: extras, include_secondary_findings: secondary })
+        ? await requestReanalysis(studyId, { pathology_codes: codes, additional_genes: extraGenes, include_secondary_findings: secondary })
+        : await createStudyRequest({ patient_id: patient.id, pathology_codes: codes, additional_genes: extraGenes, include_secondary_findings: secondary })
       navigate(`/estudios/${created.id}`)
     } catch (failure) {
       setError(errorMessage(failure)); setSubmitting(false)

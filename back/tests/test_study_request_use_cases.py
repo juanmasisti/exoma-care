@@ -123,6 +123,23 @@ def test_create_with_several_pathologies_merges_genes_without_duplicates(w):
     assert {gene["origin"] for gene in study["genes"]} == {"catalogo"}
     assert study["status"] == "creado"
     assert study["estimated_budget"]["total_cents"] == 50000
+    assert w.repo.s["pathology_genes"][study["id"]] == {
+        "TEST-A": ("GENA1", "GENA2", "SHARED1"),
+        "TEST-B": ("GENB1", "SHARED1"),
+    }
+
+
+def test_manual_genes_are_shared_across_requested_pathologies(w):
+    study = w.study(codes=("TEST-A", "TEST-B"), extra=("EXTRA1",))
+    assert w.repo.s["pathology_genes"][study["id"]]["TEST-A"][-1] == "EXTRA1"
+    assert w.repo.s["pathology_genes"][study["id"]]["TEST-B"][-1] == "EXTRA1"
+
+
+def test_manually_adding_a_catalog_gene_makes_it_shared(w):
+    study = w.study(codes=("TEST-A", "TEST-B"), extra=("GENA1",))
+    mappings = w.repo.s["pathology_genes"][study["id"]]
+    assert "GENA1" in mappings["TEST-A"]
+    assert "GENA1" in mappings["TEST-B"]
 
 
 def test_create_normalizes_and_dedupes_pathology_codes(w):
@@ -843,7 +860,8 @@ def test_bioinformatics_can_open_the_origin_of_a_reanalysis(w):
 
 
 def test_preparar_estudio_validates_against_apigen_without_writing(w):
-    pathologies, genes = asyncio.run(w.requests.preparar_estudio(["fabry"], ["extra1"]))
+    pathologies, genes, pathology_genes = asyncio.run(w.requests.preparar_estudio(["fabry"], ["extra1"]))
+    assert pathology_genes == {"FABRY": ["GLA", "EXTRA1"]}
     assert [p.code for p in pathologies] == ["FABRY"]
     assert [(g.symbol, g.origin) for g in genes] == [("GLA", "catalogo"), ("EXTRA1", "manual")]
     assert w.repo.list_studies() == []
@@ -852,9 +870,10 @@ def test_preparar_estudio_validates_against_apigen_without_writing(w):
 
 
 def test_crear_preparado_without_commit_leaves_transaction_open(w):
-    pathologies, genes = asyncio.run(w.requests.preparar_estudio(["FABRY"], []))
+    pathologies, genes, pathology_genes = asyncio.run(w.requests.preparar_estudio(["FABRY"], []))
     before = w.repo.committed()
     study = w.requests.crear_preparado(physician_id=PHYSICIAN.id, patient_id=1, pathologies=pathologies,
-                                       genes=genes, include_secondary_findings=False, commit=False)
+                                       genes=genes, pathology_genes=pathology_genes,
+                                       include_secondary_findings=False, commit=False)
     assert study["status"] == "creado"
     assert w.repo.committed() == before

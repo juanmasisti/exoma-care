@@ -4,7 +4,7 @@ import { fetchPatologiasCatalogo } from '../../../services/bioinformaticaService
 
 const PAGE_SIZE = 25
 
-export default function PatologiaSelect({ value, onChange, id = 'bioinformatics-pathology', required = false }) {
+export default function PatologiaSelect({ value, onChange, id = 'bioinformatics-pathology', required = false, allowedCodes = [] }) {
   const [pathologies, setPathologies] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -12,6 +12,7 @@ export default function PatologiaSelect({ value, onChange, id = 'bioinformatics-
   const [page, setPage] = useState(0)
   const [editing, setEditing] = useState(false)
   const inputRef = useRef(null)
+  const committedValue = useRef(value)
 
   useEffect(() => {
     let active = true
@@ -47,19 +48,32 @@ export default function PatologiaSelect({ value, onChange, id = 'bioinformatics-
   const selectionIsCommitted = Boolean(
     selectedPathology && query === selectedLabel,
   )
+  // Precarga externa (ej. la siguiente patología del estudio): se refleja aunque se haya focuseado.
+  useEffect(() => {
+    if (value !== committedValue.current) {
+      committedValue.current = value
+      setQuery(selectedPathology ? selectedLabel : '')
+      setEditing(false)
+    }
+  }, [value, selectedPathology, selectedLabel])
   useEffect(() => {
     inputRef.current?.setCustomValidity(
       required && !value ? 'Seleccioná una patología del catálogo.' : '',
     )
   }, [required, value])
 
+  // Con códigos permitidos (los pedidos en el estudio), el catálogo se limita a esos.
+  const basePathologies = useMemo(() => {
+    const allowed = new Set(allowedCodes.map((code) => String(code).trim().toUpperCase()).filter(Boolean))
+    return allowed.size ? pathologies.filter((item) => allowed.has(item.codigo.trim().toUpperCase())) : pathologies
+  }, [pathologies, allowedCodes])
   const filteredPathologies = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase()
-    if (!normalizedQuery) return pathologies
-    return pathologies.filter((item) => (
+    if (!normalizedQuery) return basePathologies
+    return basePathologies.filter((item) => (
       `${item.nombre} ${item.codigo}`.toLocaleLowerCase().includes(normalizedQuery)
     ))
-  }, [pathologies, query])
+  }, [basePathologies, query])
   const pageCount = Math.ceil(filteredPathologies.length / PAGE_SIZE)
   const visiblePathologies = filteredPathologies.slice(
     page * PAGE_SIZE,
@@ -70,6 +84,7 @@ export default function PatologiaSelect({ value, onChange, id = 'bioinformatics-
     setQuery(event.target.value)
     setPage(0)
     setEditing(true)
+    committedValue.current = ''
     onChange({ target: { value: '' } })
     inputRef.current?.setCustomValidity(
       required ? 'Seleccioná una patología del catálogo.' : '',
@@ -79,6 +94,7 @@ export default function PatologiaSelect({ value, onChange, id = 'bioinformatics-
   function choosePathology(item) {
     setQuery(`${item.nombre} (${item.codigo})`)
     setEditing(false)
+    committedValue.current = item.codigo
     onChange({ target: { value: item.codigo } })
   }
 

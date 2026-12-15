@@ -1,5 +1,7 @@
 """Endpoints de solicitudes de estudio, pagos y cupones, con servicios en memoria."""
 
+from decimal import Decimal
+
 import pytest
 from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
@@ -42,6 +44,53 @@ def as_user(name):
     return {"X-Test-User": name}
 
 
+class FakeSamples:
+    """Muestras en memoria con el contrato mínimo que usa el cambio manual de estado."""
+
+    def __init__(self):
+        self.samples: dict[int, dict] = {}
+
+    def agregar(self, sample_id, study_id, status="ready_for_pickup"):
+        self.samples[sample_id] = {
+            "id": sample_id, "study_id": study_id, "status": status,
+            "is_current": status != "discarded", "volume_ml": Decimal("3.5"), "events": [],
+        }
+
+    def samples_with_events(self, study_id):
+        return [
+            {**s, "events": list(s["events"])}
+            for s in sorted(self.samples.values(), key=lambda s: s["id"]) if s["study_id"] == study_id
+        ]
+
+    def change_status(self, sample_ids, from_status, to_status, at, actor_id=None):
+        changed = 0
+        for sample_id in sample_ids:
+            sample = self.samples.get(sample_id)
+            if sample and sample["status"] == from_status:
+                sample["status"] = to_status
+                self.add_event(sample_id, from_status, to_status, at, actor_id)
+                changed += 1
+        return changed
+
+    def discard(self, sample_id, from_status, reason=None):
+        sample = self.samples.get(sample_id)
+        if not sample or sample["status"] != from_status:
+            return False
+        sample.update(status="discarded", is_current=False)
+        return True
+
+    def add_event(self, sample_id, from_status, to_status, at, actor_id=None, reason=None):
+        self.samples[sample_id]["events"].append(
+            {"from_status": from_status, "to_status": to_status, "at": at, "actor_id": actor_id, "reason": reason}
+        )
+
+    def commit(self):
+        pass
+
+    def rollback(self):
+        pass
+
+
 client_repo: dict = {}
 
 
@@ -54,7 +103,9 @@ def client():
     repo.add_patient(1, "Paciente Demo", 40)
     repo.add_patient(2, "Otra Paciente", 41)
     genes, insurance, gateway = FakeGeneCatalog(), FakeInsurance(), FakeCoupons()
-    requests = StudyRequestService(repo, genes)
+    samples = FakeSamples()
+    client_repo["samples"] = samples
+    requests = StudyRequestService(repo, genes, samples=samples)
     payments = StudyPaymentService(repo, insurance, gateway)
     coupons = CouponService(repo, gateway, "G-TEST")
 
@@ -374,3 +425,34 @@ def test_admin_can_manually_update_study_status(client):
     assert client_repo["repo"].get_study(study_id).status == StudyStatus.UNDER_ANALYSIS
     assert client.patch(endpoint, json={"status": "no_existe"}, headers=as_user("admin")).status_code == 422
     assert client.patch(endpoint, json={"status": "pagado"}, headers=as_user("physician")).status_code == 403
+
+
+def test_admin_can_list_and_change_sample_status(client):
+    study_id = create_study(client)
+    samples = client_repo["samples"]
+    samples.agregar(11, study_id)
+    samples.agregar(12, study_id, status="discarded")
+    base = f"{BASE}/{study_id}/muestras"
+
+    assert client.get(base, headers=as_user("physician")).status_code == 403
+    listed = client.get(base, headers=as_user("admin"))
+    assert listed.status_code == 200, listed.text
+    assert [(s["id"], s["status"], s["is_current"]) for s in listed.json()] == [
+        (11, "ready_for_pickup", True), (12, "discarded", False)]
+
+    url = f"{base}/11/estado"
+    assert client.patch(url, json={"status": "received"}, headers=as_user("patient")).status_code == 403
+    assert client.patch(url, json={"status": "no_existe"}, headers=as_user("admin")).status_code == 422
+    assert client.patch(f"{base}/999/estado", json={"status": "received"}, headers=as_user("admin")).status_code == 404
+    assert client.patch(f"{BASE}/999/muestras/11/estado", json={"status": "received"}, headers=as_user("admin")).status_code == 404
+
+    changed = client.patch(url, json={"status": "with_transporter"}, headers=as_user("superadmin"))
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["status"] == "with_transporter"
+    assert samples.samples[11]["events"][-1]["to_status"] == "with_transporter"
+    assert samples.samples[11]["events"][-1]["actor_id"] == 21
+
+    # Descartar por esta vía deja la muestra fuera de vigencia (igual que el remuestreo).
+    discarded = client.patch(url, json={"status": "discarded"}, headers=as_user("admin"))
+    assert discarded.status_code == 200, discarded.text
+    assert (discarded.json()["status"], discarded.json()["is_current"]) == ("discarded", False)

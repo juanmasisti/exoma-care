@@ -176,12 +176,13 @@ async def create_patient(body: PatientCreateRequest, actor: AuthenticatedUser = 
     try:
         patient["initial_study_id"] = None
         if prepared is not None:
-            pathologies, genes = prepared
+            pathologies, genes, pathology_genes = prepared
             study = studies.crear_preparado(
                 physician_id=actor.id,
                 patient_id=patient["id"],
                 pathologies=pathologies,
                 genes=genes,
+                pathology_genes=pathology_genes,
                 include_secondary_findings=initial.include_secondary_findings,
                 commit=False,
             )
