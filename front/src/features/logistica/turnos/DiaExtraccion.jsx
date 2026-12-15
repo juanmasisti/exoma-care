@@ -5,6 +5,7 @@ import ClinicalLayout from '../../../components/layout/ClinicalLayout.jsx'
 import { errorMessage } from '../../../services/api.js'
 import { cancelAppointment, downloadAppointmentDocument, getStudyAppointment } from './api.js'
 import { dateLabel, timeLabel } from './fecha.js'
+import HistorialEntidad from '../historial/HistorialEntidad.jsx'
 import './turnos.css'
 
 export default function DiaExtraccion({ session }) {
@@ -99,5 +100,6 @@ export default function DiaExtraccion({ session }) {
                 <button type="button" disabled={cancelling} onClick={() => setConfirming(false)}>No, mantener turno</button>
               </div>}
           </article>}
+    {appointment && <HistorialEntidad entity="appointments" id={appointment.id} title="Historial del turno" reload={retry} />}
   </section></ClinicalLayout>
 }

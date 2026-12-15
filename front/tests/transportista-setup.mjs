@@ -14,6 +14,7 @@ export const fake = {}
 export const MONDAY_9 = new Date('2026-11-02T09:00:00-03:00').getTime()
 export const labAdmin = { access_token: 'test-token', role: 'lab_administrator', rol: 'Administrativo' }
 export const patient = { ...labAdmin, role: 'patient', rol: 'Paciente' }
+export const transporter = { ...labAdmin, role: 'transporter', rol: 'Transportista' }
 
 const center = (id, number) => ({ id, name: `Centro DEMO ${number}`, address: `Calle DEMO ${number}`, city: 'La Plata',
   latitude: -34.9 - number / 100, longitude: -57.95 })
@@ -78,7 +79,7 @@ beforeEach(() => {
   container = document.createElement('div'); document.body.append(container); root = createRoot(container)
   calls = []
   // routes: órdenes ya generadas por fecha; pending: las que generaría el back; route: la de Buenos Aires.
-  Object.assign(fake, { networkDown: false, routes: {}, pending: [], generateError: null, route: buenosAiresRoute(), arrivalError: null, myRouteDown: false })
+  Object.assign(fake, { networkDown: false, routes: {}, pending: [], generateError: null, route: buenosAiresRoute(), arrivalError: null, myRouteDown: false, audit: [] })
   mock.timers.enable({ apis: ['Date'], now: MONDAY_9 })
   api.defaults.adapter = async (config) => {
     calls.push({ url: config.url, method: config.method, params: config.params, data: config.data && JSON.parse(config.data) })
@@ -109,6 +110,7 @@ beforeEach(() => {
       if (fake.arrivalError) throw failure(config, 500, fake.arrivalError)
       return ok(config, arrive(config, fake.route))
     }
+    if (url.startsWith('/audit/')) return ok(config, fake.audit)
     throw new Error(`Petición inesperada ${config.method} ${url}`)
   }
 })

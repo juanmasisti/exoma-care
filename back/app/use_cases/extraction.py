@@ -27,6 +27,18 @@ STUDY_STATUS_FOR_NEW_SAMPLE = {SampleStatus.READY_FOR_PICKUP: READY_FOR_PICKUP,
 SAMPLE_STAGE = {SampleStatus.READY_FOR_PICKUP.value: "ready_for_pickup", SampleStatus.WITH_TRANSPORTER.value: "to_lab",
                 SampleStatus.RECEIVED.value: "central_lab", SampleStatus.IN_SAMPLE_SET.value: "central_lab",
                 SampleStatus.IN_TRANSIT_TO_SEQUENCING_LAB.value: "to_sequencing_lab"}
+# Los dos estados de bioinformática son etapas distintas para el paciente (glosario 55 y 56).
+BIOINFORMATICS_STAGE = {StudyStatus.IN_BIOINFORMATICS: "data_received", StudyStatus.UNDER_ANALYSIS: "analysis"}
+
+
+def stage_dates(events: list[dict]) -> dict[str, datetime]:
+    """Fecha en que la muestra llegó a cada etapa (la primera vez), desde su historial de dominio."""
+    dates = {}
+    for event in events:
+        stage = SAMPLE_STAGE.get(event["to_status"])
+        if stage is not None:
+            dates.setdefault(stage, event["at"])
+    return dates
 
 
 def tracking_stage(
@@ -36,7 +48,8 @@ def tracking_stage(
     if study_status == RESULT_AVAILABLE_STATUS:
         return "result_available"
     if study_status in BIOINFORMATICS_STATUSES:
-        return "analysis"
+        # Un estado nuevo de bioinformática sin etapa propia no vuelve a la etapa de la muestra.
+        return BIOINFORMATICS_STAGE.get(study_status, "analysis")
     if study_status == REQUIRES_RESAMPLE:
         return "resample"
     return SAMPLE_STAGE.get(current_sample_status, "extraction")
@@ -109,7 +122,7 @@ class ExtractionService:
         if not can_change_sample(current, SampleStatus.DISCARDED):
             raise Conflict(f"No se puede remuestrear una muestra en estado {current.value}.")
         try:
-            if not self.samples.discard(sample["id"], current.value):
+            if not self.samples.discard(sample["id"], current.value, motivo):
                 raise Conflict("La muestra cambió mientras se pedía el remuestreo.")
             self.samples.add_event(sample["id"], current.value, SampleStatus.DISCARDED.value, now, actor_id, motivo)
             self.studies.cambiar_estado_estudio(study_id, REQUIRES_RESAMPLE)
@@ -124,9 +137,10 @@ class ExtractionService:
         if status is None:
             raise NotFound("El estudio no existe o no es tuyo.")
         samples = self.samples.samples_with_events(study_id)
-        current = next((sample["status"] for sample in samples if sample["is_current"]), None)
+        current = next((sample for sample in samples if sample["is_current"]), None)
         return {"study_id": study_id, "code": study_code(study_id), "status": status,
-                "stage": tracking_stage(status, current),
+                "stage": tracking_stage(status, current and current["status"]),
+                "stage_dates": stage_dates(current["events"]) if current else {},
                 "requires_new_extraction": status == REQUIRES_RESAMPLE, "samples": samples}
 
     def estudios_esperando_aviso(self) -> list[dict]:

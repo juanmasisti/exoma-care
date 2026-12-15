@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any, Protocol
 
 from app.domain.entities.roles import UserRole
@@ -56,6 +57,7 @@ class StudyRequestRepository(Protocol):
         include_secondary_findings: bool,
         pathologies: Sequence[PathologyRef],
         genes: Sequence[GeneRef],
+        pathology_genes: dict[str, Sequence[str]] | None = None,
         original_study_id: int | None = None,
     ) -> StudyRequest: ...
     def get_study(self, study_id: int) -> StudyRequest | None: ...
@@ -70,6 +72,16 @@ class StudyRequestRepository(Protocol):
         self, study_id: int, expected: StudyStatus, new: StudyStatus
     ) -> bool:
         """Cambia el estado solo si sigue siendo `expected` (evita carreras)."""
+        ...
+
+    def register_data_reception(
+        self, study_id: int, *, user_id: int, received_at: datetime
+    ) -> bool:
+        """Registra la recepción de datos solo si el estudio sigue en viaje y sin recepción previa.
+
+        En la misma sentencia: estado -> en_area_bioinformatica + fecha UTC + usuario.
+        Devuelve False si otro pedido ganó la carrera o el estado ya no admite la recepción.
+        """
         ...
 
     # Presupuesto

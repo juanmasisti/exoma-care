@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from app.api.routes.admin_users import router as admin_users_router
 from app.api.routes.appointments import router as appointment_router
+from app.api.routes.audit import router as audit_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.bioinformatics import router as bioinformatics_router
 from app.api.routes.chatbot import router as chatbot_router
@@ -25,6 +26,12 @@ from app.api.routes.transport import router as transport_router
 
 from app.api.routes.payments import router as payment_router
 from app.api.routes.payment_webhooks import router as payment_webhook_router
+from app.api.routes.invoices import router as invoice_router
+from app.api.routes.indicators import router as indicators_router
+from app.api.routes.indicators_clinica import router as indicators_clinica_router
+from app.api.routes.indicators_actualizar import router as indicators_actualizar_router
+from app.api.routes.indicators_estudios import router as indicators_estudios_router
+from app.api.routes.indicators_logistica import router as indicators_logistica_router
 
 app = FastAPI(title="EXOMA CARE API")
 
@@ -41,6 +48,7 @@ app.include_router(bioinformatics_router)
 app.include_router(notifications_router)
 app.include_router(chatbot_router)
 app.include_router(appointment_router)
+app.include_router(audit_router)
 app.include_router(transport_router)
 app.include_router(sample_set_router)
 app.include_router(shipment_router)
@@ -53,3 +61,9 @@ app.include_router(demo_router)
 
 app.include_router(payment_router)
 app.include_router(payment_webhook_router)
+app.include_router(invoice_router)
+app.include_router(indicators_router)
+app.include_router(indicators_estudios_router)
+app.include_router(indicators_clinica_router)
+app.include_router(indicators_logistica_router)
+app.include_router(indicators_actualizar_router)

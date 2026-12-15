@@ -29,6 +29,7 @@ class StudyModel(Base):
             "status IN (" + ", ".join(f"'{status}'" for status in STUDY_STATUSES) + ")",
             name="ck_studies_status_valid",
         ),
+        {"sqlite_autoincrement": True},  # ids sin reutilizar: van en claves de idempotencia (migración 0026)
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -58,6 +59,14 @@ class StudyModel(Base):
         nullable=True,
         index=True,
     )
+    patient_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # Recepción administrativa de datos de secuenciación: una sola vez, al pasar de
+    # en_viaje_a_corea a en_area_bioinformatica. Nulos hasta que se registra.
+    data_received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    data_received_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", name="fk_studies_data_received_by_user_id_users"),
+        nullable=True,
+    )
     result_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     variantes_detectadas: Mapped[list[dict[str, Any]] | None] = mapped_column(
         JSON, nullable=True
@@ -86,6 +95,7 @@ class StudyPathologyModel(Base):
     study_id: Mapped[int] = mapped_column(ForeignKey("studies.id"), index=True)
     code: Mapped[str] = mapped_column(String(100))
     name: Mapped[str] = mapped_column(String(200))
+    genes: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
 
 
 class StudyGeneModel(Base):

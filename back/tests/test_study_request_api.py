@@ -1,5 +1,7 @@
 """Endpoints de solicitudes de estudio, pagos y cupones, con servicios en memoria."""
 
+from decimal import Decimal
+
 import pytest
 from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
@@ -32,6 +34,7 @@ USERS = {
     "patient": AuthenticatedUser(40, "paciente@demo.test", UserRole.PATIENT),
     "other_patient": AuthenticatedUser(41, "paciente2@demo.test", UserRole.PATIENT),
     "bio": AuthenticatedUser(50, "bio@demo.test", UserRole.BIOINFORMATICIAN),
+    "superadmin": AuthenticatedUser(21, "superadmin@demo.test", UserRole.SUPER_ADMIN),
 }
 PDF = b"%PDF-1.4 contenido de prueba"
 BASE = "/api/solicitudes-estudio"
@@ -39,6 +42,53 @@ BASE = "/api/solicitudes-estudio"
 
 def as_user(name):
     return {"X-Test-User": name}
+
+
+class FakeSamples:
+    """Muestras en memoria con el contrato mínimo que usa el cambio manual de estado."""
+
+    def __init__(self):
+        self.samples: dict[int, dict] = {}
+
+    def agregar(self, sample_id, study_id, status="ready_for_pickup"):
+        self.samples[sample_id] = {
+            "id": sample_id, "study_id": study_id, "status": status,
+            "is_current": status != "discarded", "volume_ml": Decimal("3.5"), "events": [],
+        }
+
+    def samples_with_events(self, study_id):
+        return [
+            {**s, "events": list(s["events"])}
+            for s in sorted(self.samples.values(), key=lambda s: s["id"]) if s["study_id"] == study_id
+        ]
+
+    def change_status(self, sample_ids, from_status, to_status, at, actor_id=None):
+        changed = 0
+        for sample_id in sample_ids:
+            sample = self.samples.get(sample_id)
+            if sample and sample["status"] == from_status:
+                sample["status"] = to_status
+                self.add_event(sample_id, from_status, to_status, at, actor_id)
+                changed += 1
+        return changed
+
+    def discard(self, sample_id, from_status, reason=None):
+        sample = self.samples.get(sample_id)
+        if not sample or sample["status"] != from_status:
+            return False
+        sample.update(status="discarded", is_current=False)
+        return True
+
+    def add_event(self, sample_id, from_status, to_status, at, actor_id=None, reason=None):
+        self.samples[sample_id]["events"].append(
+            {"from_status": from_status, "to_status": to_status, "at": at, "actor_id": actor_id, "reason": reason}
+        )
+
+    def commit(self):
+        pass
+
+    def rollback(self):
+        pass
 
 
 client_repo: dict = {}
@@ -53,7 +103,9 @@ def client():
     repo.add_patient(1, "Paciente Demo", 40)
     repo.add_patient(2, "Otra Paciente", 41)
     genes, insurance, gateway = FakeGeneCatalog(), FakeInsurance(), FakeCoupons()
-    requests = StudyRequestService(repo, genes)
+    samples = FakeSamples()
+    client_repo["samples"] = samples
+    requests = StudyRequestService(repo, genes, samples=samples)
     payments = StudyPaymentService(repo, insurance, gateway)
     coupons = CouponService(repo, gateway, "G-TEST")
 
@@ -145,6 +197,63 @@ def test_budget_is_issued_by_administrativo_only_and_once(client):
     assert client.post(url, headers=as_user("admin")).status_code == 409
     assert client.get(url, headers=as_user("patient")).json()["total_cents"] == 50000
     assert client.get(url, headers=as_user("other_patient")).status_code == 403
+
+
+def _traveling(client):
+    study_id = create_study(client)
+    client_repo["repo"].set_study(study_id, status=StudyStatus.IN_TRANSIT_TO_KOREA)
+    return study_id
+
+
+def test_data_reception_admin_only_once_and_idempotent(client):
+    study_id = _traveling(client)
+    url = f"{BASE}/{study_id}/recepcion-datos"
+    assert client.post(url).status_code == 401
+    for role in ("physician", "patient", "manager", "bio"):
+        assert client.post(url, headers=as_user(role)).status_code == 403
+
+    received = client.post(url, headers=as_user("admin"))
+    assert received.status_code == 200, received.text
+    detail = received.json()
+    assert detail["id"] == study_id and detail["status"] == "en_area_bioinformatica"
+    assert detail["data_received_at"] and detail["data_received_by_user_id"] == 20
+    assert detail["patient_id"] == 1
+    assert [p["code"] for p in detail["pathologies"]] == ["FABRY"]
+
+    # Reintento (incluso de superadmin u otro administrativo): no duplica ni cambia responsable.
+    retry = client.post(url, headers=as_user("superadmin"))
+    assert retry.status_code == 200
+    assert retry.json()["data_received_at"] == detail["data_received_at"]
+    assert retry.json()["data_received_by_user_id"] == 20
+
+    # Ya en análisis: la repetición no retrocede el estudio.
+    client_repo["repo"].set_study(study_id, status=StudyStatus.UNDER_ANALYSIS)
+    again = client.post(url, headers=as_user("admin"))
+    assert again.status_code == 200
+    assert again.json()["status"] == "en_analisis"
+    assert again.json()["data_received_by_user_id"] == 20
+
+
+def test_data_reception_superadmin_also_registers(client):
+    study_id = _traveling(client)
+    detail = client.post(f"{BASE}/{study_id}/recepcion-datos", headers=as_user("superadmin")).json()
+    assert detail["status"] == "en_area_bioinformatica"
+    assert detail["data_received_by_user_id"] == 21
+
+
+def test_data_reception_conflict_outside_travel_and_not_found(client):
+    url = f"{BASE}/999/recepcion-datos"
+    assert client.post(url, headers=as_user("admin")).status_code == 404
+    for status in (
+        StudyStatus.CREATED,
+        StudyStatus.PAID,
+        StudyStatus.APPOINTMENT_BOOKED,
+        StudyStatus.READY_FOR_PICKUP,
+        StudyStatus.RESULT_AVAILABLE,
+    ):
+        study_id = create_study(client)
+        client_repo["repo"].set_study(study_id, status=status)
+        assert client.post(f"{BASE}/{study_id}/recepcion-datos", headers=as_user("admin")).status_code == 409
 
 
 def test_coupon_assignment_and_retired_simulated_payment(client):
@@ -303,3 +412,47 @@ def test_insurance_selection_does_not_require_coupons(client, monkeypatch):
     )
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "pendiente_autorizacion"
+
+
+def test_admin_can_manually_update_study_status(client):
+    study_id = create_study(client)
+    endpoint = f"{BASE}/{study_id}/estado"
+
+    response = client.patch(endpoint, json={"status": "en_analisis"}, headers=as_user("admin"))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "en_analisis"
+    assert client_repo["repo"].get_study(study_id).status == StudyStatus.UNDER_ANALYSIS
+    assert client.patch(endpoint, json={"status": "no_existe"}, headers=as_user("admin")).status_code == 422
+    assert client.patch(endpoint, json={"status": "pagado"}, headers=as_user("physician")).status_code == 403
+
+
+def test_admin_can_list_and_change_sample_status(client):
+    study_id = create_study(client)
+    samples = client_repo["samples"]
+    samples.agregar(11, study_id)
+    samples.agregar(12, study_id, status="discarded")
+    base = f"{BASE}/{study_id}/muestras"
+
+    assert client.get(base, headers=as_user("physician")).status_code == 403
+    listed = client.get(base, headers=as_user("admin"))
+    assert listed.status_code == 200, listed.text
+    assert [(s["id"], s["status"], s["is_current"]) for s in listed.json()] == [
+        (11, "ready_for_pickup", True), (12, "discarded", False)]
+
+    url = f"{base}/11/estado"
+    assert client.patch(url, json={"status": "received"}, headers=as_user("patient")).status_code == 403
+    assert client.patch(url, json={"status": "no_existe"}, headers=as_user("admin")).status_code == 422
+    assert client.patch(f"{base}/999/estado", json={"status": "received"}, headers=as_user("admin")).status_code == 404
+    assert client.patch(f"{BASE}/999/muestras/11/estado", json={"status": "received"}, headers=as_user("admin")).status_code == 404
+
+    changed = client.patch(url, json={"status": "with_transporter"}, headers=as_user("superadmin"))
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["status"] == "with_transporter"
+    assert samples.samples[11]["events"][-1]["to_status"] == "with_transporter"
+    assert samples.samples[11]["events"][-1]["actor_id"] == 21
+
+    # Descartar por esta vía deja la muestra fuera de vigencia (igual que el remuestreo).
+    discarded = client.patch(url, json={"status": "discarded"}, headers=as_user("admin"))
+    assert discarded.status_code == 200, discarded.text
+    assert (discarded.json()["status"], discarded.json()["is_current"]) == ("discarded", False)

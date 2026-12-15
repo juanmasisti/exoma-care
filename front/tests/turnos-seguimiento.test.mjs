@@ -13,7 +13,8 @@ async function follow(link) { await act(async()=>link.click());await settle() }
 for (const [stage, text] of [
   ['extraction', 'Extracción'], ['ready_for_pickup', 'Muestra lista para retirar'], ['to_lab', 'En camino al laboratorio'],
   ['central_lab', 'En el laboratorio central'], ['to_sequencing_lab', 'En viaje al laboratorio de análisis'],
-  ['analysis', 'En análisis'], ['result_available', 'Resultado disponible'],
+  ['data_received', 'Datos recibidos, esperando análisis'], ['analysis', 'En análisis'],
+  ['result_available', 'Resultado disponible'],
 ]) {
   test(`la etapa ${stage} se muestra como "${text}" y sin botón de turno nuevo`,async()=>{
     fake.tracking=tracking(stage)
@@ -28,9 +29,9 @@ test('las etapas anteriores quedan hechas y las siguientes, por venir, también 
   fake.tracking=tracking('central_lab')
   await render(TRACKING)
   const items=[...container.querySelectorAll('.turnos-stages li')]
-  assert.deepEqual(items.map((item)=>item.className),['done','done','done','current','pending','pending','pending'])
+  assert.deepEqual(items.map((item)=>item.className),['done','done','done','current','pending','pending','pending','pending'])
   assert.deepEqual(items.map((item)=>item.querySelector('.turnos-sr-only')?.textContent ?? null),
-    [' (hecha)',' (hecha)',' (hecha)',null,' (por venir)',' (por venir)',' (por venir)'])
+    [' (hecha)',' (hecha)',' (hecha)',null,' (por venir)',' (por venir)',' (por venir)',' (por venir)'])
 })
 
 test('una etapa que el front no conoce se muestra como En proceso',async()=>{
@@ -138,7 +139,7 @@ test('un estudio con turno reservado y muestra anterior tiene una sola tarjeta, 
     {study_id:8,code:'EST-000008',status:'requiere_remuestreo',stage:'resample',requires_new_extraction:true}]
   await render('/paciente/turnos')
   assert.equal(container.querySelectorAll('.turnos-list li.turnos-card').length,2)
-  assert.equal(container.querySelector('.turnos-list .turnos-minibar').getAttribute('aria-label'),'Etapa 1 de 7: Extracción')
+  assert.equal(container.querySelector('.turnos-list .turnos-minibar').getAttribute('aria-label'),'Etapa 1 de 8: Extracción')
   const tracked=container.querySelector('.turnos-tracked')
   assert.doesNotMatch(tracked.textContent,/EST-000007/)
   assert.ok(tracked.querySelector('a.turnos-action[href="/paciente/turnos/reservar?estudio=8"]'))

@@ -1,11 +1,10 @@
-import { parsePesos } from './paymentMoney.js'
+import { ars, parsePesos } from './paymentMoney.js'
 import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../../services/api.js'
 import { listCoupons } from './api.js'
 import { money, dateTime } from './format.js'
 import { listPayments, quotePayment, startPayment, refreshPayment, closePayment, confirmCash } from './paymentApi.js'
 
-const ars = cents => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', currencyDisplay: 'code' }).format(cents / 100)
 const labels = { creando: 'Preparando pago', pendiente: 'Pendiente de cobro', confirmado: 'Pago confirmado', requiere_revision: 'En verificación', cerrado: 'Solicitud cerrada' }
 const providerLabels = { approved: 'Aprobado', rejected: 'Rechazado', pending: 'Pendiente', in_process: 'En proceso', authorized: 'Autorizado, sin acreditar', refunded: 'Reembolsado', charged_back: 'Contracargo', cancelled: 'Cancelado', no_coincide: 'Requiere revisión' }
 const issues = {

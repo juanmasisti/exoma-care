@@ -104,6 +104,7 @@ class SampleModel(Base):
     __table_args__ = (
         Index("uq_samples_study_current", "study_id", unique=True,
               sqlite_where=CURRENT_ONLY, postgresql_where=CURRENT_ONLY),
+        {"sqlite_autoincrement": True},  # ids sin reutilizar: van en claves de idempotencia (migración 0026)
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -199,3 +200,8 @@ class SampleSetItemModel(Base):
     sample_set_id: Mapped[int] = mapped_column(ForeignKey("sample_sets.id"))
     sample_id: Mapped[int] = mapped_column(ForeignKey("samples.id"), unique=True)
     slot: Mapped[int] = mapped_column(Integer)
+
+
+# Al final y no arriba: audit_models usa UTCDateTime de este módulo. Importarlo acá registra los listeners de
+# auditoría para todo lo que use estos modelos (API, scripts y seeders).
+from app.infrastructure.database import audit_models  # noqa: E402,F401

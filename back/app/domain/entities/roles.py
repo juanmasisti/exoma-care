@@ -8,6 +8,7 @@ class UserRole(str, Enum):
     PATIENT = "patient"
     MEDICAL_MANAGER = "medical_manager"
     SUPER_ADMIN = "super_admin"
+    TRANSPORTER = "transporter"
 
     @property
     def display_name(self) -> str:
@@ -18,4 +19,5 @@ class UserRole(str, Enum):
             UserRole.PATIENT: "Paciente",
             UserRole.MEDICAL_MANAGER: "Gerente",
             UserRole.SUPER_ADMIN: "Super Admin",
+            UserRole.TRANSPORTER: "Transportista",
         }[self]

@@ -9,7 +9,9 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 from app.api.catalog_dependencies import require_roles
 from app.api.study_dependencies import get_study_payment_service, get_study_request_service
 from app.api.study_http import HANDLED_ERRORS, to_http_error
+from app.domain.entities.logistics import SampleStatus
 from app.domain.entities.roles import UserRole
+from app.domain.entities.study import StudyStatus
 from app.domain.entities.user import AuthenticatedUser
 from app.use_cases.study_payments import MAX_DEMAND_BYTES, StudyPaymentService
 from app.use_cases.study_requests import StudyRequestService
@@ -74,6 +76,16 @@ class RejectCoverageRequest(BaseModel):
 class PayRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     coupon_code: str | None = Field(default=None, max_length=64)
+
+
+class StudyStatusRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: StudyStatus
+
+
+class SampleStatusRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: SampleStatus
 
 
 # --- Catálogo y selectores ---
@@ -158,6 +170,45 @@ def get_study_request(
         raise to_http_error(exc) from exc
 
 
+@router.patch("/{study_id}/estado")
+def update_study_status(
+    study_id: PositiveInt,
+    body: StudyStatusRequest,
+    actor: AuthenticatedUser = Depends(admin_roles),
+    service: StudyRequestService = Depends(get_study_request_service),
+) -> dict[str, Any]:
+    try:
+        return service.cambiar_estado(study_id, actor, body.status)
+    except HANDLED_ERRORS as exc:
+        raise to_http_error(exc) from exc
+
+
+@router.get("/{study_id}/muestras")
+def list_study_samples(
+    study_id: PositiveInt,
+    actor: AuthenticatedUser = Depends(admin_roles),
+    service: StudyRequestService = Depends(get_study_request_service),
+) -> list[dict[str, Any]]:
+    try:
+        return service.listar_muestras(study_id, actor)
+    except HANDLED_ERRORS as exc:
+        raise to_http_error(exc) from exc
+
+
+@router.patch("/{study_id}/muestras/{sample_id}/estado")
+def update_sample_status(
+    study_id: PositiveInt,
+    sample_id: PositiveInt,
+    body: SampleStatusRequest,
+    actor: AuthenticatedUser = Depends(admin_roles),
+    service: StudyRequestService = Depends(get_study_request_service),
+) -> dict[str, Any]:
+    try:
+        return service.cambiar_estado_muestra(study_id, sample_id, actor, body.status)
+    except HANDLED_ERRORS as exc:
+        raise to_http_error(exc) from exc
+
+
 # --- EC-14: reanálisis ---
 
 
@@ -203,6 +254,21 @@ def get_budget(
 ) -> dict[str, Any]:
     try:
         return service.obtener_presupuesto(study_id, actor)
+    except HANDLED_ERRORS as exc:
+        raise to_http_error(exc) from exc
+
+
+# --- Recepción administrativa de datos de secuenciación ---
+
+
+@router.post("/{study_id}/recepcion-datos")
+def register_data_reception(
+    study_id: PositiveInt,
+    actor: AuthenticatedUser = Depends(admin_roles),
+    service: StudyRequestService = Depends(get_study_request_service),
+) -> dict[str, Any]:
+    try:
+        return service.registrar_recepcion_datos(study_id, actor)
     except HANDLED_ERRORS as exc:
         raise to_http_error(exc) from exc
 

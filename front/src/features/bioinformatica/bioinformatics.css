@@ -54,6 +54,23 @@
 .bioinformatics-empty p { margin: 0; }
 .bioinformatics-selection-hint, .bioinformatics-history-note { display: flex; align-items: center; gap: 8px; color: #64748b; font-size: 11px; }
 .bioinformatics-analysis-panel { margin-top: 22px; border-color: #c7d2fe; }
+.bioinformatics-pathology-cards { display: grid; gap: 14px; margin-top: 18px; }
+.bioinformatics-pathology-card { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid #dbe3ee; border-radius: 10px; background: #fbfdff; }
+.bioinformatics-pathology-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.bioinformatics-pathology-card-heading > div { display: grid; gap: 4px; }
+.bioinformatics-pathology-card-heading span:not(.bioinformatics-status) { color: #64748b; font-size: 11px; }
+.bioinformatics-requested-genes { display: grid; gap: 7px; padding: 10px; border-radius: 8px; background: #f1f5f9; }
+.bioinformatics-requested-genes strong { color: #475569; font-size: 10px; }
+.bioinformatics-requested-genes ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.bioinformatics-requested-genes li { padding: 4px 8px; border-radius: 999px; color: #3730a3; background: #e0e7ff; font-size: 10px; font-weight: 700; }
+.bioinformatics-gene-progress { display: grid; gap: 7px; padding: 10px; border: 1px solid #c7d2fe; border-radius: 8px; background: #eef2ff; }
+.bioinformatics-gene-progress > strong { color: #3730a3; font-size: 11px; }
+.bioinformatics-gene-progress ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.bioinformatics-gene-progress li { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #475569; font-size: 11px; }
+.bioinformatics-gene-progress li svg { flex: 0 0 auto; color: #0f766e; }
+.bioinformatics-gene-progress p { margin: 0; color: #475569; font-size: 11px; }
+.bioinformatics-pathology-card .bioinformatics-results-form { margin-top: 0; }
+.bioinformatics-page textarea { width: 100%; min-height: 90px; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 7px; color: #0f172a; background: #fff; font: inherit; font-size: 12px; resize: vertical; }
 .bioinformatics-search-form, .bioinformatics-results-form { display: grid; gap: 9px; margin-top: 17px; }
 .bioinformatics-pathology-select { display: grid; gap: 9px; }
 .bioinformatics-page label { color: #334155; font-size: 11px; font-weight: 650; }

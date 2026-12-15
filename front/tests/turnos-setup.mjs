@@ -69,7 +69,7 @@ beforeEach(() => {
   calls=[]
   Object.assign(fake,{networkDown:false,slowDay:null,taken:new Set(),slotTaken:false,studyTaken:false,booked:false,cancelRejected:false,documentRejected:false,
     eligible:[{id:7,code:'EST-000007',status:'pagado'}],myAppointments:[],myTrackings:[],myTrackingsDown:false,tracking:tracking(),
-    demoEnabled:true,waiting:[waitingStudy],simulateRejected:false})
+    demoEnabled:true,waiting:[waitingStudy],simulateRejected:false,audit:[],auditDown:false})
   mock.timers.enable({apis:['Date'],now:WEDNESDAY_10})
   api.defaults.adapter=async (config) => {
     calls.push({url:config.url,method:config.method,params:config.params,data:config.data&&JSON.parse(config.data),responseType:config.responseType,authorization:config.headers?.Authorization})
@@ -127,6 +127,11 @@ beforeEach(() => {
       fake.waiting=[]  // como el back: el turno queda asistido y sale de la lista
       return {data:{sample_id:1,sample_status:ready?'ready_for_pickup':'discarded',study_status:ready?'listo_para_retirar':'requiere_remuestreo'},
         status:201,statusText:'Created',headers:{},config}
+    }
+    // Historial (decisión 021): las pruebas del historial cargan `fake.audit`; el resto ve un historial vacío.
+    else if(config.url.startsWith('/audit/')) {
+      if(fake.auditDown) throw failure(config,500,'Internal Server Error','Error del servidor.')
+      data=fake.audit
     }
     else if(config.url==='/patients') data={items:[],total:0,offset:0,limit:20}
     else if(['/pathologies','/symptoms'].includes(config.url)) data=[]

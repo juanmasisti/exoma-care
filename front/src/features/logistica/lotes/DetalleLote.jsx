@@ -6,6 +6,7 @@ import { errorMessage } from '../../../services/api.js'
 import EnvioLote from './EnvioLote.jsx'
 import { Badges, Dates } from './ResumenLote.jsx'
 import { getSampleSet } from './api.js'
+import HistorialEntidad from '../historial/HistorialEntidad.jsx'
 import '../turnos/turnos.css'
 import './lotes.css'
 
@@ -55,6 +56,7 @@ export default function DetalleLote({ session }) {
               </li>)}</ol>}
           </section>
           <EnvioLote session={session} sampleSetId={sampleSetId} onChange={reload} />
+          <HistorialEntidad entity="sample_sets" id={sampleSetId} title="Historial del lote" reload={retry} />
         </>}
   </section></ClinicalLayout>
 }

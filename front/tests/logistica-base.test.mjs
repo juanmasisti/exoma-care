@@ -6,11 +6,22 @@ import { container, labAdmin, patient, render } from './turnos-setup.mjs'
 
 const menuItem = (path) => container.querySelector(`.clinical-navigation a[href="${path}"]`)
 
-test('el administrativo ve órdenes, lotes y el recorrido (provisorio) en el menú', async () => {
+const transporter = { ...patient, role: 'transporter', rol: 'Transportista' }
+
+test('el administrativo ve órdenes y lotes en el menú, pero no el recorrido', async () => {
   await render('/administrativo/lotes', labAdmin)
   assert.equal(menuItem('/administrativo/lotes').className, 'clinical-nav-active')
   assert.ok(menuItem('/administrativo/ordenes-del-dia'))
-  assert.match(menuItem('/transporte').textContent, /Recorrido del día.*PROVISORIO/)
+  assert.equal(menuItem('/transporte'), null)
+})
+
+test('el transportista solo ve el recorrido del día', async () => {
+  await render('/administrativo/lotes', transporter)
+  assert.match(menuItem('/transporte').textContent, /Recorrido del día/)
+  assert.doesNotMatch(menuItem('/transporte').textContent, /PROVISORIO/)
+  assert.equal(menuItem('/administrativo/lotes'), null)
+  assert.equal(menuItem('/administrativo/ordenes-del-dia'), null)
+  assert.match(container.querySelector('.clinical-role').textContent, /Transportista/)
 })
 
 test('el paciente no ve los ítems ni entra a las pantallas de logística', async () => {

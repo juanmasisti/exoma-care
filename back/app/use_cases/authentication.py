@@ -16,4 +16,9 @@ class AutenticarUsuarioUseCase:
         if account is None or not verify_password(password, account.password_hash):
             raise InvalidCredentialsError("Email o contraseña inválidos.")
 
-        return AuthenticatedUser(id=account.id, email=account.email, role=account.role)
+        return AuthenticatedUser(
+            id=account.id,
+            email=account.email,
+            role=account.role,
+            must_change_password=account.must_change_password,
+        )

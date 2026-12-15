@@ -5,11 +5,12 @@ import ClinicalLayout from '../../components/layout/ClinicalLayout.jsx'
 import { errorMessage } from '../../services/api.js'
 import {
   authorizeCoverage, choosePaymentMode, getStudyRequest, issueBudget, listInsurers,
-  rejectCoverage, submitDemand, downloadStudyResult, downloadStudyResultSvg,
+  rejectCoverage, registerDataReception, submitDemand, downloadStudyResult, downloadStudyResultSvg,
 } from './api.js'
 import { dateTime, money, percentLabel, statusLabel, statusTone } from './format.js'
 import './estudios.css'
 import PaymentPanel from './PaymentPanel.jsx'
+import Factura from './Factura.jsx'
 
 const COVERAGE_LABELS = { pendiente: 'Pendiente', autorizada: 'Autorizada', rechazada: 'Rechazada', demanda_en_curso: 'Demanda en curso' }
 const OPERATION_LABELS = { cobro_paciente: 'Cobro al paciente', cobertura_obra_social: 'Cobertura de obra social' }
@@ -56,24 +57,59 @@ export default function SolicitudDetalle({ session }) {
         </header>
         {study.result && <section className="est-card" style={{ marginBottom: 20 }}>
           <h2>Resultado disponible</h2>
-          <dl className="est-dl">
-            <dt>Diagnóstico</dt><dd>{study.result.resultado_diagnostico || 'No registrado'}</dd>
-            <dt>Patología</dt><dd>{study.result.codigo_patologia || 'No registrada'}</dd>
-            <dt>Variantes</dt><dd>{study.result.variantes_detectadas.length
-              ? study.result.variantes_detectadas.map((variant) =>
-                  `${variant.gen}: ${variant.hgvs_c}${variant.proteina ? ` (${variant.proteina})` : ''} — ${variant.clasificacion}`
-                ).join(' · ')
-              : 'No se registraron variantes'}</dd>
-            {study.result.hallazgos_secundarios.length > 0 && <>
-              <dt>Hallazgos secundarios</dt>
-              <dd>{study.result.hallazgos_secundarios.map((finding) =>
-                typeof finding === 'object' ? JSON.stringify(finding) : finding
-              ).join(' · ')}</dd>
-            </>}
-            {study.result.fecha_reevaluacion && <>
-              <dt>Fecha de reevaluación</dt><dd>{study.result.fecha_reevaluacion}</dd>
-            </>}
-          </dl>
+          {study.result.results?.length > 1
+            ? <div className="est-pathology-results">
+              {study.result.results.map((result) => {
+                const pathology = study.pathologies?.find((item) =>
+                  item.code?.toUpperCase() === result.codigo_patologia?.toUpperCase())
+                return <article key={result.codigo_patologia} className="est-pathology-result">
+                  <h3>{pathology?.name || result.codigo_patologia || 'Patología no registrada'}
+                    {pathology?.code && <small>{pathology.code}</small>}
+                  </h3>
+                  <dl className="est-dl">
+                    <dt>Diagnóstico</dt><dd>{result.resultado_diagnostico || 'No registrado'}</dd>
+                    <dt>Variantes</dt><dd>{(result.variantes_detectadas || []).length
+                      ? result.variantes_detectadas.map((variant) =>
+                          `${variant.gen}: ${variant.hgvs_c}${variant.proteina ? ` (${variant.proteina})` : ''} — ${variant.clasificacion || 'Clasificación no registrada'}`
+                        ).join(' · ')
+                      : 'No se registraron variantes'}</dd>
+                    {result.hallazgos_secundarios?.length > 0 && <>
+                      <dt>Hallazgos secundarios</dt>
+                      <dd>{result.hallazgos_secundarios.map((finding) =>
+                        typeof finding === 'object' ? JSON.stringify(finding) : finding
+                      ).join(' · ')}</dd>
+                    </>}
+                    {result.observaciones && <>
+                      <dt>Observaciones</dt><dd>{result.observaciones}</dd>
+                    </>}
+                    {result.fecha_reevaluacion && <>
+                      <dt>Fecha de reevaluación</dt><dd>{result.fecha_reevaluacion}</dd>
+                    </>}
+                  </dl>
+                </article>
+              })}
+            </div>
+            : <dl className="est-dl">
+              <dt>Diagnóstico</dt><dd>{study.result.resultado_diagnostico || 'No registrado'}</dd>
+              <dt>Patología</dt><dd>{study.result.codigo_patologia || 'No registrada'}</dd>
+              <dt>Variantes</dt><dd>{study.result.variantes_detectadas.length
+                ? study.result.variantes_detectadas.map((variant) =>
+                    `${variant.gen}: ${variant.hgvs_c}${variant.proteina ? ` (${variant.proteina})` : ''} — ${variant.clasificacion || 'Clasificación no registrada'}`
+                  ).join(' · ')
+                : 'No se registraron variantes'}</dd>
+              {study.result.hallazgos_secundarios.length > 0 && <>
+                <dt>Hallazgos secundarios</dt>
+                <dd>{study.result.hallazgos_secundarios.map((finding) =>
+                  typeof finding === 'object' ? JSON.stringify(finding) : finding
+                ).join(' · ')}</dd>
+              </>}
+              {(study.result.observaciones || study.result.results?.[0]?.observaciones) && <>
+                <dt>Observaciones</dt><dd>{study.result.observaciones || study.result.results[0].observaciones}</dd>
+              </>}
+              {study.result.fecha_reevaluacion && <>
+                <dt>Fecha de reevaluación</dt><dd>{study.result.fecha_reevaluacion}</dd>
+              </>}
+            </dl>}
           <div className="est-result-downloads">
             <button
               type="button"
@@ -100,6 +136,10 @@ export default function SolicitudDetalle({ session }) {
                 <dt>Genes ({study.genes.length})</dt>
                 <dd><ul className="est-chips">{study.genes.map((gene) => <li key={gene.symbol} className={`est-chip ${gene.origin === 'catalogo' ? 'est-chip-catalog' : ''}`}>{gene.origin === 'catalogo' && <Dna size={12} aria-hidden="true" />}{gene.symbol}{gene.origin === 'manual' && <small style={{ margin: 0 }}>agregado</small>}</li>)}</ul></dd>
                 <dt>Hallazgos secundarios</dt><dd>{study.include_secondary_findings ? 'Se incluye la búsqueda' : 'No se incluyen'}</dd>
+                {study.data_received_at && <>
+                  <dt>Datos recibidos</dt>
+                  <dd>{dateTime(study.data_received_at)}{study.data_received_by_user_id ? ` · registrado por usuario #${study.data_received_by_user_id}` : ''}</dd>
+                </>}
               </dl>
             </section>
 
@@ -147,6 +187,7 @@ export default function SolicitudDetalle({ session }) {
             </section>}
 
             {budget && (patient || admin) && <PaymentPanel key={study.id} study={study} patient={patient} admin={admin} onChanged={refreshStudy} />}
+            {(patient || admin) && study.operations.some((op) => op.type === 'cobro_paciente') && <Factura key={`factura-${study.id}`} studyId={study.id} admin={admin} />}
 
             {study.operations.length > 0 && <section className="est-card">
               <h2>Operaciones financieras</h2>
@@ -197,7 +238,26 @@ function NextStep({ study, admin, patient, busy, run }) {
     return <><div className="est-success"><CheckCircle2 size={16} aria-hidden="true" /><p>{status === 'pagado' ? 'Estudio pagado.' : 'Estudio autorizado.'} Ya está habilitado para sacar turno de extracción.</p></div>
       {patient && <div className="est-actions"><Link to="/paciente/turnos/reservar" className="est-primary">Reservar turno</Link></div>}</>
   }
+  if (status === 'en_viaje_a_corea') {
+    return admin ? <DataReceptionAction study={study} busy={busy} run={run} />
+      : <p className="est-help" style={{ marginTop: 0 }}>Administración tiene que registrar la recepción de los datos de secuenciación.</p>
+  }
   return <p className="est-help" style={{ marginTop: 0 }}>El estudio avanzó a «{statusLabel(status)}».</p>
+}
+
+function DataReceptionAction({ study, busy, run }) {
+  const [confirming, setConfirming] = useState(false)
+  if (!confirming) {
+    return <><p className="est-help" style={{ marginTop: 0 }}>Los datos de secuenciación ya llegaron: registrá la recepción para habilitar el análisis.</p>
+      <div className="est-actions"><button type="button" className="est-primary" disabled={busy} onClick={() => setConfirming(true)}>Registrar recepción de datos</button></div></>
+  }
+  return <div className="est-inline-form">
+    <p className="est-help" style={{ margin: 0 }}>Se confirmarán los datos de secuenciación recibidos del estudio <strong>#{study.id}</strong> y se habilitará el análisis en bioinformática.</p>
+    <div className="est-actions">
+      <button type="button" className="est-primary" disabled={busy} onClick={() => run(() => registerDataReception(study.id))}>{busy ? 'Registrando...' : 'Confirmar recepción'}</button>
+      <button type="button" disabled={busy} onClick={() => setConfirming(false)}>Cancelar</button>
+    </div>
+  </div>
 }
 
 function PaymentModeForm({ study, busy, run }) {

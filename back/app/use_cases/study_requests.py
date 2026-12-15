@@ -1,6 +1,7 @@
 """Alta de la solicitud de estudio (EC-10), presupuesto (EC-11) y reanálisis (EC-14)."""
 
 from collections.abc import Iterable
+from datetime import UTC, datetime
 from typing import Any
 
 from app.domain.entities.budget import (
@@ -10,6 +11,7 @@ from app.domain.entities.budget import (
     reanalysis_discount_cents,
     to_cents,
 )
+from app.domain.entities.logistics import SampleStatus
 from app.domain.entities.roles import UserRole
 from app.domain.entities.study import StudyStatus
 from app.domain.entities.study_request import GeneRef, PathologyRef, StudyRequest
@@ -50,10 +52,12 @@ class StudyRequestService:
         repo: StudyRequestRepository,
         genes: GeneCatalogGateway,
         notifier: StudyNotifier | None = None,
+        samples: Any = None,
     ):
         self._repo = repo
         self._genes = genes
         self._notifier = notifier or NoStudyNotifications()
+        self._samples = samples
 
     # --- Catálogo para armar la solicitud (Apigen) ---
 
@@ -84,16 +88,44 @@ class StudyRequestService:
         codes = _unique_codes(pathology_codes)
         if not self._repo.patient_exists(patient_id):
             raise LookupError("El paciente no existe.")
-        pathologies, genes = await self._pathologies_and_genes(codes, additional_genes)
+        pathologies, genes, pathology_genes = await self.preparar_estudio(codes, additional_genes)
+        return self.crear_preparado(
+            physician_id=physician_id,
+            patient_id=patient_id,
+            pathologies=pathologies,
+            genes=genes,
+            pathology_genes=pathology_genes,
+            include_secondary_findings=include_secondary_findings,
+        )
 
+    async def preparar_estudio(
+        self, pathology_codes: Iterable[str], additional_genes: Iterable[str] = ()
+    ) -> tuple[list[PathologyRef], tuple[GeneRef, ...], dict[str, list[str]]]:
+        """Valida patologías y genes contra Apigen sin escribir nada (también lo usa el alta de paciente)."""
+        return await self._pathologies_and_genes(_unique_codes(pathology_codes), additional_genes)
+
+    def crear_preparado(
+        self,
+        *,
+        physician_id: int,
+        patient_id: int,
+        pathologies: list[PathologyRef],
+        genes: tuple[GeneRef, ...],
+        pathology_genes: dict[str, list[str]],
+        include_secondary_findings: bool,
+        commit: bool = True,
+    ) -> dict[str, Any]:
+        """Crea el estudio ya validado. Con commit=False lo confirma quien abrió la transacción."""
         study = self._repo.create_study(
             patient_id=patient_id,
             physician_id=physician_id,
             include_secondary_findings=include_secondary_findings,
             pathologies=pathologies,
             genes=genes,
+            pathology_genes=pathology_genes,
         )
-        self._repo.commit()
+        if commit:
+            self._repo.commit()
         return study_detail(self._repo, study)
 
     async def _pathologies_and_genes(
@@ -101,7 +133,7 @@ class StudyRequestService:
         codes: tuple[str, ...],
         additional_genes: Iterable[str],
         already_analyzed: frozenset[str] = frozenset(),
-    ) -> tuple[list[PathologyRef], tuple[GeneRef, ...]]:
+    ) -> tuple[list[PathologyRef], tuple[GeneRef, ...], dict[str, list[str]]]:
         catalog = {
             item["codigo"].strip().upper(): item
             for item in (await self._genes.listar_patologias() if codes else [])
@@ -136,13 +168,20 @@ class StudyRequestService:
         genes = tuple(GeneRef(symbol, "catalogo") for symbol in catalog_genes) + tuple(
             GeneRef(symbol, "manual") for symbol in manual_genes
         )
+        pathology_genes = {
+            pathology.code: list(combine_genes(
+                (symbol for symbol in group if symbol not in already_analyzed),
+                requested,
+            ))
+            for pathology, group in zip(pathologies, gene_groups)
+        }
         if not genes and already_analyzed:
             raise ValueError(
                 "Todos los genes elegidos ya se analizaron en este exoma: sumá otros genes."
             )
         # Falla si no hay ningún gen: sin genes no hay nada que presupuestar.
         calculate_budget(gene.symbol for gene in genes)
-        return pathologies, genes
+        return pathologies, genes, pathology_genes
 
     # --- EC-14: reanálisis ---
 
@@ -163,7 +202,7 @@ class StudyRequestService:
                 "Solo se puede pedir un reanálisis de un estudio con resultado disponible."
             )
         codes = _unique_codes(pathology_codes, required=False)
-        pathologies, genes = await self._pathologies_and_genes(
+        pathologies, genes, pathology_genes = await self._pathologies_and_genes(
             codes, additional_genes, frozenset(analyzed_genes(self._repo, origin))
         )
         study = self._repo.create_study(
@@ -172,6 +211,7 @@ class StudyRequestService:
             include_secondary_findings=include_secondary_findings,
             pathologies=pathologies,
             genes=genes,
+            pathology_genes=pathology_genes,
             original_study_id=origin.id,
         )
         self._repo.commit()
@@ -223,6 +263,75 @@ class StudyRequestService:
             for study in studies
         ]
 
+    def cambiar_estado(
+        self, study_id: int, actor: AuthenticatedUser, status: StudyStatus
+    ) -> dict[str, Any]:
+        if actor.role not in (UserRole.LAB_ADMINISTRATOR, UserRole.SUPER_ADMIN):
+            raise PermissionError(NO_ACCESS_MESSAGE)
+        study = self._study(study_id)
+        if study.status != status:
+            if not self._repo.transition_status(study_id, study.status, status):
+                raise StudyRequestConflictError(
+                    "El estado del estudio cambió mientras se procesaba la solicitud."
+                )
+            self._repo.commit()
+        return study_detail(self._repo, self._study(study_id))
+
+    # --- Cambio manual de estado de la muestra (página de estados de administración) ---
+
+    @staticmethod
+    def _sample_view(sample: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": sample["id"], "status": sample["status"], "is_current": sample["is_current"],
+            "volume_ml": float(sample["volume_ml"]) if sample.get("volume_ml") is not None else None,
+        }
+
+    def _ensure_admin(self, actor: AuthenticatedUser) -> None:
+        if actor.role not in (UserRole.LAB_ADMINISTRATOR, UserRole.SUPER_ADMIN):
+            raise PermissionError(NO_ACCESS_MESSAGE)
+
+    def listar_muestras(self, study_id: int, actor: AuthenticatedUser) -> list[dict[str, Any]]:
+        self._ensure_admin(actor)
+        self._study(study_id)
+        return [self._sample_view(sample) for sample in self._samples.samples_with_events(study_id)]
+
+    def cambiar_estado_muestra(
+        self, study_id: int, sample_id: int, actor: AuthenticatedUser, status: SampleStatus
+    ) -> dict[str, Any]:
+        """Cambio manual del estado de una muestra del estudio, con evento registrado.
+
+        Espeja `cambiar_estado` (manual, de administración): no sigue SAMPLE_TRANSITIONS.
+        Descartar usa la vía de descarte real (la muestra deja de ser la vigente).
+        """
+        self._ensure_admin(actor)
+        self._study(study_id)
+        sample = next(
+            (s for s in self._samples.samples_with_events(study_id) if s["id"] == sample_id), None
+        )
+        if sample is None:
+            raise LookupError("La muestra no existe para este estudio.")
+        current = SampleStatus(sample["status"])
+        if current == status:
+            return self._sample_view(sample)
+        now = datetime.now(UTC)
+        if status is SampleStatus.DISCARDED:
+            changed = self._samples.discard(sample_id, current.value)
+            if changed:
+                self._samples.add_event(sample_id, current.value, status.value, now, actor.id)
+        else:
+            changed = self._samples.change_status(
+                [sample_id], current.value, status.value, now, actor.id
+            ) == 1
+        if not changed:
+            raise StudyRequestConflictError(
+                "El estado de la muestra cambió mientras se procesaba la solicitud."
+            )
+        self._samples.commit()
+        refreshed = next(
+            s for s in self._samples.samples_with_events(study_id) if s["id"] == sample_id
+        )
+        return self._sample_view(refreshed)
+
     # --- EC-11: presupuesto ---
 
     def emitir_presupuesto(
@@ -251,6 +360,36 @@ class StudyRequestService:
         )
         self._repo.commit()
         return budget_to_dict(budget, None)
+
+    def registrar_recepcion_datos(
+        self, study_id: int, actor: AuthenticatedUser
+    ) -> dict[str, Any]:
+        """Recepción administrativa de los datos secuenciados: en viaje -> en bioinformática.
+
+        Una sola recepción: un reintento devuelve el detalle tal como quedó, sin tocar
+        fecha, responsable ni un estado posterior (en análisis o terminado).
+        """
+        if actor.role not in (UserRole.LAB_ADMINISTRATOR, UserRole.SUPER_ADMIN):
+            raise PermissionError(NO_ACCESS_MESSAGE)
+        study = self._study(study_id)
+        if study.data_received_at is not None:
+            return study_detail(self._repo, study)
+        if study.status != StudyStatus.IN_TRANSIT_TO_KOREA:
+            raise StudyRequestConflictError(
+                "Solo se pueden registrar los datos de un estudio en viaje a Corea."
+            )
+        if not self._repo.register_data_reception(
+            study_id, user_id=actor.id, received_at=datetime.now(UTC)
+        ):
+            # Otro pedido ganó la carrera: si ya hay recepción, se devuelve tal como quedó.
+            refreshed = self._study(study_id)
+            if refreshed.data_received_at is not None:
+                return study_detail(self._repo, refreshed)
+            raise StudyRequestConflictError(
+                "Solo se pueden registrar los datos de un estudio en viaje a Corea."
+            )
+        self._repo.commit()
+        return study_detail(self._repo, self._study(study_id))
 
     def obtener_presupuesto(
         self, study_id: int, actor: AuthenticatedUser

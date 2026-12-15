@@ -18,7 +18,7 @@ def member(**patch):
             "symptom_ids":[2,2],"diagnosis_status":"known","diagnosis_ids":[1,1],"notes":" Antecedente ficticio ",**patch}
 
 
-def test_empty_family_is_optional_and_does_not_create_accounts(client):
+def test_empty_family_is_optional_and_patient_account_is_created(client):
     http,engine=client
     headers,patient,url=setup_family(http)
     result=http.get(url,headers=headers)
@@ -27,7 +27,7 @@ def test_empty_family_is_optional_and_does_not_create_accounts(client):
     assert "familiogram_status" not in result.json()  # Documents have their own authenticated endpoint.
     assert http.get(url+"/history",headers=headers).json()==[]
     with Session(engine) as session:
-        assert session.scalar(select(func.count()).select_from(Usuario))==4
+        assert session.scalar(select(func.count()).select_from(Usuario))==5
         assert session.scalar(select(func.count()).select_from(Paciente))==1
 
 

@@ -12,7 +12,7 @@ from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.script import ScriptDirectory
-from sqlalchemy import MetaData, create_engine, inspect, text
+from sqlalchemy import MetaData, String, create_engine, inspect, text
 from sqlalchemy.engine import Connection, make_url
 
 from app.config import BACK_DIR, get_settings
@@ -29,7 +29,8 @@ from app.infrastructure.database import (  # noqa: F401
 LOGISTICS_TABLES = {"appointments", "extraction_notices", "samples", "sample_events"}
 # Tablas de la 0018 (transporte y lotes): dependen de samples, que la base legacy 0011 no tiene;
 # esta herramienta solo llega a 0013 y lo que sigue es alembic upgrade.
-TRANSPORT_TABLES = {"daily_routes", "route_stops", "route_pickups", "sample_sets", "sample_set_items"}
+# audit_log (0022) e invoices (0023) se excluyen por lo mismo: son posteriores a 0013.
+TRANSPORT_TABLES = {"daily_routes", "route_stops", "route_pickups", "sample_sets", "sample_set_items", "audit_log", "invoices"}
 LEGACY_REVISION = "0011"
 INTEGRATED_REVISION = "0013"
 
@@ -38,7 +39,10 @@ def _metadata_without(excluded: set[str]) -> MetaData:
     metadata = MetaData()
     for table in Base.metadata.sorted_tables:
         if table.name not in excluded:
-            table.to_metadata(metadata)
+            historical = table.to_metadata(metadata)
+            if table.name == "users":
+                historical._columns.remove(historical.c.must_change_password)
+                historical.c.username.type = String(100)
     return metadata
 
 

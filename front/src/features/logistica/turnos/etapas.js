@@ -5,7 +5,8 @@ export const STAGES = [
   ['to_lab', 'En camino al laboratorio', 'El transportista lleva tu muestra al laboratorio central.'],
   ['central_lab', 'En el laboratorio central', 'Tu muestra llegó y se prepara para el envío.'],
   ['to_sequencing_lab', 'En viaje al laboratorio de análisis', 'Tu muestra viaja al laboratorio que hace el análisis.'],
-  ['analysis', 'En análisis', 'Están analizando tu muestra.'],
+  ['data_received', 'Datos recibidos, esperando análisis', 'Llegaron los datos de tu muestra y esperan que un especialista empiece el análisis.'],
+  ['analysis', 'En análisis', 'Están analizando los datos de tu muestra.'],
   ['result_available', 'Resultado disponible', 'Ya está el resultado de tu estudio.'],
 ]
 export const stageTitle = (stage) => stage === 'resample' ? 'Hay que repetir la extracción'

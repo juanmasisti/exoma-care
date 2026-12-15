@@ -76,6 +76,9 @@ class StudyRequest:
     genes: tuple[GeneRef, ...]
     # Reanálisis (EC-14): estudio cuyo exoma se vuelve a analizar. None en estudios nuevos.
     original_study_id: int | None = None
+    # Recepción administrativa de datos: cuándo y quién registró la recepción (una sola vez).
+    data_received_at: datetime | None = None
+    data_received_by_user_id: int | None = None
 
     @property
     def is_reanalysis(self) -> bool:

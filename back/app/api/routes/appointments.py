@@ -6,10 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, PositiveInt
 from sqlalchemy.orm import Session
 
-from app.api.catalog_dependencies import require_roles
 from app.api.dependencies import get_database_session
+from app.api.logistics_dependencies import lab_administrator, patient
 from app.api.routes.extraction_centers import get_clock
-from app.domain.entities.roles import UserRole
 from app.domain.entities.user import AuthenticatedUser
 from app.infrastructure.appointment_documents import consent_pdf, extraction_order_pdf
 from app.infrastructure.repositories.sqlalchemy_appointment_repository import SQLAlchemyAppointmentRepository
@@ -19,8 +18,6 @@ from app.use_cases.appointments import AppointmentConflict, AppointmentService, 
 from app.use_cases.studies import StudyService
 
 router = APIRouter(prefix="/api", tags=["turnos de extracción"])
-patient = require_roles(UserRole.PATIENT)
-lab_administrator = require_roles(UserRole.LAB_ADMINISTRATOR)
 DOCUMENTS = {"order": ("orden", extraction_order_pdf), "consent": ("consentimiento", consent_pdf)}
 
 

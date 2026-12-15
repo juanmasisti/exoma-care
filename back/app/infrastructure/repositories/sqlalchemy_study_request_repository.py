@@ -4,6 +4,7 @@ Nada confirma la transacción salvo commit(). Los cambios de estado que compiten
 simultáneos (estado del estudio, cupones) son UPDATE condicionales: gana quien cambia la fila.
 """
 
+from datetime import date, datetime
 from collections.abc import Sequence
 from typing import Any
 
@@ -24,6 +25,7 @@ from app.domain.entities.study_request import (
 )
 from app.domain.interfaces.study_request_repository import DuplicateOperationError
 from app.infrastructure.database.models import Paciente, Usuario
+from app.infrastructure.database.patient_clinical_models import PatientClinicalRevision
 from app.infrastructure.database.study_models import (
     CouponModel,
     CoverageDemandModel,
@@ -51,6 +53,10 @@ COVERAGE_FIELDS = frozenset(
 OPERATION_FIELDS = frozenset({"status", "amount_cents", "discount_cents", "coupon_code", "method"})
 
 _FRESH = {"populate_existing": True}
+
+
+def _isoformat(value: date | datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
 
 
 def _checked(fields: dict[str, Any], allowed: frozenset[str]) -> dict[str, Any]:
@@ -151,19 +157,43 @@ class SqlAlchemyStudyRequestRepository:
         include_secondary_findings: bool,
         pathologies: Sequence[PathologyRef],
         genes: Sequence[GeneRef],
+        pathology_genes: dict[str, Sequence[str]] | None = None,
         original_study_id: int | None = None,
     ) -> StudyRequest:
+        patient = self._session.get(Paciente, patient_id)
+        if patient is None:
+            raise LookupError("El paciente no existe.")
+        physician = self._session.get(Usuario, physician_id)
+        if physician is None:
+            raise LookupError("El médico solicitante no existe.")
+        origin = (
+            self._session.get(StudyModel, original_study_id)
+            if original_study_id is not None
+            else None
+        )
+        patient_snapshot = (
+            dict(origin.patient_snapshot)
+            if origin is not None and isinstance(origin.patient_snapshot, dict)
+            else self._patient_snapshot(patient, physician)
+        )
+        patient_snapshot["physician"] = self._physician_snapshot(physician)
         study = StudyModel(
             patient_id=patient_id,
             physician_id=physician_id,
             status=StudyStatus.CREATED,
             include_secondary_findings=include_secondary_findings,
             original_study_id=original_study_id,
+            patient_snapshot=patient_snapshot,
         )
         self._session.add(study)
         self._session.flush()
         self._session.add_all(
-            StudyPathologyModel(study_id=study.id, code=item.code, name=item.name)
+            StudyPathologyModel(
+                study_id=study.id,
+                code=item.code,
+                name=item.name,
+                genes=list(pathology_genes[item.code]) if pathology_genes is not None else None,
+            )
             for item in pathologies
         )
         self._session.add_all(
@@ -172,6 +202,43 @@ class SqlAlchemyStudyRequestRepository:
         )
         self._session.flush()
         return self._study(study)
+
+    def _patient_snapshot(self, patient: Paciente, physician: Usuario) -> dict[str, Any]:
+        revision = self._session.scalar(
+            select(PatientClinicalRevision).where(
+                PatientClinicalRevision.patient_id == patient.id,
+                PatientClinicalRevision.version == patient.version,
+            )
+        )
+        return {
+            "id": patient.id,
+            "nombre": patient.nombre,
+            "apellido": patient.apellido,
+            "dni": patient.dni,
+            "fecha_nacimiento": _isoformat(patient.fecha_nacimiento),
+            "telefono": patient.telefono,
+            "email": patient.email or (
+                patient.usuario.email if patient.usuario is not None else None
+            ),
+            "clinical_summary": patient.clinical_summary,
+            "suspicion_type": patient.suspicion_type,
+            "family_history": patient.family_history,
+            "created_at": _isoformat(patient.created_at),
+            "updated_at": _isoformat(patient.updated_at),
+            "clinical_revision": revision.snapshot if revision is not None else {},
+            "physician": self._physician_snapshot(physician),
+        }
+
+    @staticmethod
+    def _physician_snapshot(physician: Usuario) -> dict[str, Any]:
+        return {
+            "id": physician.id,
+            "nombre": physician.first_name,
+            "apellido": physician.last_name,
+            "email": physician.email,
+            "license_number": physician.license_number,
+            "specialty": physician.specialty,
+        }
 
     def get_study(self, study_id: int) -> StudyRequest | None:
         study = self._session.execute(
@@ -183,6 +250,21 @@ class SqlAlchemyStudyRequestRepository:
         study = self._session.get(StudyModel, study_id)
         if study is None or study.status != StudyStatus.RESULT_AVAILABLE:
             return None
+        stored = study.result_json if isinstance(study.result_json, dict) else {}
+        results = stored.get("results")
+        if not (isinstance(results, list) and results):
+            results = [{
+                "codigo_patologia": study.codigo_patologia,
+                "resultado_diagnostico": study.resultado_diagnostico,
+                "variantes_detectadas": study.variantes_detectadas or [],
+                "hallazgos_secundarios": study.hallazgos_secundarios or [],
+                "fecha_reevaluacion": (
+                    study.fecha_reevaluacion.isoformat()
+                    if study.fecha_reevaluacion
+                    else None
+                ),
+                "observaciones": stored.get("observaciones"),
+            }] if study.codigo_patologia else []
         return {
             "status": study.status,
             "codigo_patologia": study.codigo_patologia,
@@ -194,6 +276,8 @@ class SqlAlchemyStudyRequestRepository:
                 if study.fecha_reevaluacion
                 else None
             ),
+            "results": results,
+            "observaciones": results[0].get("observaciones") if results else None,
         }
 
     def list_studies(
@@ -232,6 +316,24 @@ class SqlAlchemyStudyRequestRepository:
         )
         return result.rowcount == 1
 
+    def register_data_reception(self, study_id, *, user_id, received_at) -> bool:
+        result = self._session.execute(
+            update(StudyModel)
+            .where(
+                StudyModel.id == study_id,
+                StudyModel.status == StudyStatus.IN_TRANSIT_TO_KOREA,
+                StudyModel.data_received_at.is_(None),
+                StudyModel.data_received_by_user_id.is_(None),
+            )
+            .values(
+                status=StudyStatus.IN_BIOINFORMATICS,
+                data_received_at=received_at,
+                data_received_by_user_id=user_id,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        return result.rowcount == 1
+
     def _study(self, study: StudyModel) -> StudyRequest:
         pathologies = self._session.execute(
             select(StudyPathologyModel)
@@ -255,6 +357,8 @@ class SqlAlchemyStudyRequestRepository:
             pathologies=tuple(PathologyRef(p.code, p.name) for p in pathologies),
             genes=tuple(GeneRef(g.symbol, g.origin) for g in genes),
             original_study_id=study.original_study_id,
+            data_received_at=study.data_received_at,
+            data_received_by_user_id=study.data_received_by_user_id,
         )
 
     # --- Presupuesto ---

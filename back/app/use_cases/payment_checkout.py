@@ -22,10 +22,11 @@ def issue(attempt, code):
 
 
 class PaymentCheckout:
-    def __init__(self, repo, studies, settings, gateway=None, coupons=None, notifier=None):
+    def __init__(self, repo, studies, settings, gateway=None, coupons=None, notifier=None, invoices=None):
         self.repo, self.studies, self.settings = repo, studies, settings
         self.gateway, self.coupons = gateway, coupons
         self.notifier = notifier or NoStudyNotifications()
+        self.invoices = invoices
 
     def access(self, study_id, actor, patient_only=False):
         study = self.studies.get_study(study_id)

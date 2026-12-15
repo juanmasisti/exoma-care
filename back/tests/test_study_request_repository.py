@@ -1,9 +1,10 @@
 """Repositorio SQLAlchemy de solicitudes, pagos y cupones sobre una base SQLite temporal."""
 
 import asyncio
+from datetime import datetime
 
 import pytest
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from study_request_fakes import FakeCoupons, FakeGeneCatalog, FakeInsurance
@@ -105,13 +106,80 @@ def test_people_lookups(repo):
 
 
 def test_study_is_created_with_pathologies_and_genes_in_order(repo):
-    study = new_study(repo, genes=(("GLA", "catalogo"), ("BRCA1", "manual")))
+    study = repo.create_study(
+        patient_id=1,
+        physician_id=10,
+        include_secondary_findings=False,
+        pathologies=[PathologyRef("FABRY", "Enfermedad de Fabry")],
+        genes=[GeneRef("GLA", "catalogo"), GeneRef("BRCA1", "manual")],
+        pathology_genes={"FABRY": ["GLA", "BRCA1"]},
+    )
     repo.commit()
     loaded = repo.get_study(study.id)
     assert (loaded.status, loaded.physician_id, loaded.patient_id) == ("creado", 10, 1)
     assert [(g.symbol, g.origin) for g in loaded.genes] == [("GLA", "catalogo"), ("BRCA1", "manual")]
     assert [p.code for p in loaded.pathologies] == ["FABRY"]
+    from app.infrastructure.database.study_models import StudyPathologyModel
+
+    pathology = repo._session.scalar(
+        select(StudyPathologyModel).where(StudyPathologyModel.study_id == study.id)
+    )
+    assert pathology.genes == ["GLA", "BRCA1"]
     assert loaded.include_secondary_findings is False
+
+
+def test_study_patient_summary_is_frozen_at_request_time(repo, session):
+    from app.infrastructure.database.patient_clinical_models import PatientClinicalRevision
+    from app.infrastructure.repositories.sqlalchemy_study_repository import SQLAlchemyStudyRepository
+
+    patient = session.get(Paciente, 1)
+    patient.fecha_nacimiento = datetime(1990, 4, 12).date()
+    patient.telefono = "111222"
+    patient.email = "old@example.test"
+    patient.clinical_summary = "Resumen al solicitar."
+    patient.suspicion_type = "clinical"
+    session.flush()
+    session.add(
+        PatientClinicalRevision(
+            patient_id=patient.id,
+            version=patient.version,
+            changed_by_physician_id=10,
+            changed_at=datetime(2026, 12, 1),
+            snapshot={
+                "symptoms": [{"id": 1, "name": "Síntoma al solicitar"}],
+                "suspicions": [{"pathology_name": "Sospecha inicial"}],
+            },
+        )
+    )
+    study = new_study(repo)
+    repo.commit()
+    study_id = study.id
+
+    patient.telefono = "999888"
+    patient.email = "updated@example.test"
+    patient.clinical_summary = "Resumen actualizado después."
+    session.flush()
+    session.add(
+        PatientClinicalRevision(
+            patient_id=patient.id,
+            version=patient.version,
+            changed_by_physician_id=10,
+            changed_at=datetime(2026, 12, 2),
+            snapshot={
+                "symptoms": [{"id": 2, "name": "Síntoma posterior"}],
+                "suspicions": [{"pathology_name": "Sospecha posterior"}],
+            },
+        )
+    )
+    repo.commit()
+
+    summary = SQLAlchemyStudyRepository(session).bioinformatics_study(study_id)
+    assert summary["patient"]["telefono"] == "111222"
+    assert summary["patient"]["email"] == "old@example.test"
+    assert summary["patient"]["clinical_summary"] == "Resumen al solicitar."
+    assert summary["patient"]["clinical_revision"]["symptoms"][0]["name"] == "Síntoma al solicitar"
+    assert summary["patient"]["clinical_revision"]["suspicions"][0]["pathology_name"] == "Sospecha inicial"
+    assert summary["patient"]["physician"]["id"] == 10
 
 
 def test_database_rejects_duplicate_genes_in_a_study(repo):
@@ -145,6 +213,26 @@ def test_transition_status_is_conditional(repo):
     assert repo.transition_status(study.id, "creado", "pendiente_pago") is True
     assert repo.transition_status(study.id, "creado", "pagado") is False
     assert repo.get_study(study.id).status == "pendiente_pago"
+
+
+def test_register_data_reception_is_atomic_and_once(repo):
+    study = new_study(repo)
+    repo.commit()
+    received_at = datetime(2026, 12, 11, 15, 0)
+    assert repo.register_data_reception(study.id, user_id=20, received_at=received_at) is False
+    assert repo.transition_status(study.id, "creado", "en_viaje_a_corea") is True
+    repo.commit()
+    assert repo.register_data_reception(study.id, user_id=20, received_at=received_at) is True
+    repo.commit()
+    loaded = repo.get_study(study.id)
+    assert loaded.status == "en_area_bioinformatica"
+    assert (loaded.data_received_at, loaded.data_received_by_user_id) == (received_at, 20)
+    # Segunda recepción (otro usuario y otra fecha): no pisa el registro ni el estado.
+    assert repo.register_data_reception(study.id, user_id=21, received_at=datetime(2026, 12, 12, 15, 0)) is False
+    repo.commit()
+    loaded = repo.get_study(study.id)
+    assert (loaded.status, loaded.data_received_at, loaded.data_received_by_user_id) == (
+        "en_area_bioinformatica", received_at, 20)
 
 
 def test_budget_and_updates(repo):
